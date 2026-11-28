@@ -2,6 +2,12 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.8.3 (2026-11-28)
+
+- **Japanese UI**: filled in interface text that still showed in Chinese; names of people, items, manuals and achievements in conditions now match the rest of the UI.
+- **Story mods**: when a story mod made with the LOM editor switches the save page to its own, Coffee Companion's save screen no longer draws on top of it, and the conflict check no longer reports it.
+- **Save anywhere**: new interface for other mods: when save anywhere can't restore a mod's progress, that mod can turn save anywhere off.
+
 ## 3.8.2 (2026-11-23)
 
 - **AI Companion**: **AI settings** has a new **Quick questions** option; with **Always show**, the common questions stay above the input box after the chat starts, so you can ask again with one click.
