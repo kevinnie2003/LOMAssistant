@@ -39,6 +39,8 @@ public class MapEventHints : MonoBehaviour
 	// 我们点亮光效的建筑：鼠标移开时游戏会把光效关掉，再点亮
 	private static readonly HashSet<PositionController> Glowing = new HashSet<PositionController>();
 	private static readonly Regex PoolCall = new Regex(@"checkpointmanager\.Position\(\s*""([A-Za-z0-9_]+)""\s*\)");
+	private static readonly Regex SwitchCall = new Regex(@"^local\s+([A-Za-z0-9_]+)\s*=\s*checkpointmanager\.Switch\(\s*""([A-Za-z0-9_]+)""\s*\)", RegexOptions.Compiled);
+	private static readonly Regex NextCall = new Regex(@"SetNextScript\(\s*""([A-Za-z0-9_]+)""\s*\)", RegexOptions.Compiled);
 
 	private float _nextGlowCheck;
 	private float _scale = -1f;
@@ -286,18 +288,139 @@ public class MapEventHints : MonoBehaviour
 			: data.ActiveSubMissions != null && data.ActiveSubMissions.ContainsValue(check) && !LockedByMain(check.Position);
 	}
 
+	private static string DefaultScript(PositionController position)
+	{
+		FreePositionData data = Traverse.Create(position).Field("_positionData").GetValue<FreePositionData>();
+		return data != null ? data.GetFieldValue<string>("_defaultScript") : null;
+	}
+
 	// 场所默认剧本里抽随机事件的池子（checkpointmanager.Position("…")）
 	private static List<PositionEventData> Events(PositionController position)
 	{
-		FreePositionData data = Traverse.Create(position).Field("_positionData").GetValue<FreePositionData>();
-		string script = data != null ? data.GetFieldValue<string>("_defaultScript") : null;
-		string text = StoryScripts.Text(script);
+		string text = StoryScripts.Text(DefaultScript(position));
 		if (text == null)
 		{
 			return new List<PositionEventData>();
 		}
 		return PoolCall.Matches(text).Cast<Match>().Select(m => m.Groups[1].Value).Distinct()
 			.SelectMany(pool => PositionEventCache.Instance.GetPositionEvents(pool)).Distinct().ToList();
+	}
+
+	/// <summary>
+	/// 场所剧本一进门的分支判断直接接去的剧情（铁匠铺：小竹在唐门时的打铁、间章结束后的小竹；崆峒鹤崖的几段）：
+	/// 不是主线、支线，也不是随机事件，满足这一支的条件，点进去就演。只看剧本开头、菜单之前的第一个分支判断；
+	/// 接着的剧本要有对白，接回场所（有菜单、事件池）的不算。
+	/// </summary>
+	private static List<(string Key, int Branch, string Script)> EntryStories(string script)
+	{
+		if (script == null)
+		{
+			return new List<(string, int, string)>();
+		}
+		if (!EntryCache.TryGetValue(script, out var list))
+		{
+			EntryCache[script] = list = ComputeEntryStories(script);
+		}
+		return list;
+	}
+
+	private static readonly Dictionary<string, List<(string Key, int Branch, string Script)>> EntryCache = new Dictionary<string, List<(string, int, string)>>(StringComparer.OrdinalIgnoreCase);
+
+	private static List<(string Key, int Branch, string Script)> ComputeEntryStories(string script)
+	{
+		var list = new List<(string, int, string)>();
+		string text = StoryScripts.Text(script);
+		if (text == null)
+		{
+			return list;
+		}
+		string variable = null, key = null;
+		int depth = 0, arm = 0;
+		foreach (string raw in Lines(text))
+		{
+			string line = raw.Trim();
+			if (variable == null)
+			{
+				Match call = depth == 0 ? SwitchCall.Match(line) : Match.Empty;
+				if (call.Success)
+				{
+					variable = call.Groups[1].Value;
+					key = call.Groups[2].Value;
+					continue;
+				}
+				// 先出了菜单：这个场所进门不分情况
+				if (line.Contains("setmenudialog("))
+				{
+					break;
+				}
+			}
+			bool opens = (line.StartsWith("if ") && line.EndsWith("then")) || line.EndsWith(" do") || line == "do";
+			bool sibling = line.StartsWith("elseif ") || line == "else";
+			bool closes = line == "end" || line.StartsWith("end ") || line.StartsWith("end)");
+			if (variable != null && (opens || sibling))
+			{
+				Match branch = BranchLine.Match(line);
+				if (branch.Success && branch.Groups[2].Value == variable && depth == (opens ? 0 : 1))
+				{
+					arm = int.Parse(branch.Groups[3].Value);
+				}
+				else if (sibling && depth == 1)
+				{
+					arm = 0;
+				}
+			}
+			if (opens)
+			{
+				depth++;
+			}
+			else if (closes)
+			{
+				depth--;
+				if (variable != null && depth == 0)
+				{
+					break;
+				}
+			}
+			Match next = arm > 0 && depth == 1 ? NextCall.Match(line) : Match.Empty;
+			if (next.Success && IsStory(script, next.Groups[1].Value))
+			{
+				list.Add((key, arm, next.Groups[1].Value));
+			}
+		}
+		return list;
+	}
+
+	// 接着演的是一段剧情：有对白，不是接回自己，也不是场所（抽事件池、给菜单再接抽事件的剧本）
+	private static bool IsStory(string from, string next)
+	{
+		if (string.Equals(from, next, StringComparison.OrdinalIgnoreCase))
+		{
+			return false;
+		}
+		string text = StoryScripts.Text(next);
+		if (text == null || text.Contains("checkpointmanager.Position") || (text.Contains("setmenudialog(") && LeadsToPools(text)))
+		{
+			return false;
+		}
+		return StoryScripts.Get(next)?.Lines.Count > 0;
+	}
+
+	// 分支判断这一支的名字（开发者备注的第一行），按界面语言查译名；没有备注的返回 null
+	private static string EntryName(string key, int branch)
+	{
+		List<ConditionResultItem> items = SwitchRandom.Find(key)?.GetFieldValue<List<ConditionResultItem>>("_items");
+		string note = items != null && branch <= items.Count ? items[branch - 1]?.GetFieldValue<string>("_devNote") ?? "" : "";
+		int newline = note.IndexOf('\n');
+		note = (newline >= 0 ? note.Substring(0, newline) : note).Trim();
+		return note.Length == 0 ? null : UiEventNames.Display(note) ?? TextConverter.ToSimplified(note);
+	}
+
+	// 这一支现在会不会走到：分支判断读得到、条件不依赖剧本自己会改的旗标时才知道
+	private static bool? EntryNow(string script, string key, int branch)
+	{
+		string text = StoryScripts.Text(script);
+		int? taken = text == null ? null : SwitchRandom.Peek(key, UnstableFlags(text));
+		return taken == null ? null : taken == branch;
 	}
 
 	internal static bool Unread(string script)
@@ -336,6 +459,14 @@ public class MapEventHints : MonoBehaviour
 				{
 					return true;
 				}
+			}
+		}
+		string script = DefaultScript(position);
+		foreach (var (key, branch, story) in EntryStories(script))
+		{
+			if (EntryNow(script, key, branch) == true && Unread(story))
+			{
+				return true;
 			}
 		}
 		// 随机事件没看过的不算：每个建筑都有一堆，又不能指定抽哪个，亮着也没意义（悬停提示里照样标「没看过」）
@@ -407,8 +538,10 @@ public class MapEventHints : MonoBehaviour
 		// 修罗场（任务名或条件里提到修罗场）：大部分玩家走不到，不满足条件时就不列出来，免得每次都看到一条「还不能触发」
 		var missions = Missions(place).Where(m => !(IsJealousy(m.Check, m.Series) && !Triggerable(m.Check, m.Main))).ToList();
 		List<PositionEventData> events = Events(position);
+		string script = DefaultScript(position);
+		var entries = EntryStories(script);
 		var text = new StringBuilder();
-		text.Append($"<b>{TextConverter.ToSimplified(place.ToString())}：{missions.Count + events.Count} 个事件</b>");
+		text.Append($"<b>{TextConverter.ToSimplified(place.ToString())}：{missions.Count + entries.Count + events.Count} 个事件</b>");
 		if (LockedByMain(place))
 		{
 			text.Append("\n" + RichText.Red("主线进行中，现在只能去主线所在的地方，点这里不会触发事件"));
@@ -460,6 +593,29 @@ public class MapEventHints : MonoBehaviour
 				}
 			}
 		}
+		// 进门分支直接接的剧情：按分支条件触发，没有时间窗（时间写在条件里）
+		int hiddenEntries = 0;
+		foreach (var (key, branch, story) in entries)
+		{
+			bool? now = EntryNow(script, key, branch);
+			if (now != true && ConfigManager.MapHintsNowOnly.Value)
+			{
+				hiddenEntries++;
+				continue;
+			}
+			string unseen = Unread(story) ? "　" + RichText.Golden("没看过") : "";
+			string name = EntryName(key, branch);
+			text.Append("\n\n" + RichText.Golden(name == null ? "特殊剧情" : "特殊剧情「" + name + "」") + unseen);
+			if (now != null)
+			{
+				text.Append("\n" + (now == true ? RichText.Green("现在点进去就会触发") : RichText.Red("还不能触发")));
+			}
+			string conditions = DataHelper.SwitchBranchCondition(key, branch);
+			if (conditions.Length > 0)
+			{
+				text.Append("\n" + conditions);
+			}
+		}
 		if (later.Count > 0)
 		{
 			text.Append("\n\n" + RichText.Golden("不在时间内"));
@@ -471,6 +627,10 @@ public class MapEventHints : MonoBehaviour
 		if (hidden > 0)
 		{
 			text.Append($"\n\n<color=#9A9286>另有 {hidden} 个主线、支线现在还不能触发</color>");
+		}
+		if (hiddenEntries > 0)
+		{
+			text.Append($"\n\n<color=#9A9286>另有 {hiddenEntries} 个特殊剧情现在还不能触发</color>");
 		}
 		if (events.Count == 0 && !PositionEventCache.Available)
 		{
