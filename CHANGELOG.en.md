@@ -2,6 +2,12 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.9.0 (2026-12-07)
+
+- **Game 1.0.6001.3 support**: save anywhere works again; the new save screens show the save tags the game added, and on the load page you can select a manual save and click **Tags** to edit them in the game's tag panel; gamepad button icons on the new load page no longer draw over it; the Duels gallery page's enemy data and the built-in condition table are updated for the new version. Earlier game versions keep working as before. After a game update the opening logos come back; run the installer once more to skip them.
+- **More slots**: from game 1.0.6001.3 the game itself has 100 manual save slots and 5 pages of legend slots, and higher numbers in Settings still add more; on the new version legend paging uses the game's own pager, and legends you saved stay on the same page.
+- **Map building hints**: also list special stories that start straight away when you enter a building, with their conditions and whether they trigger now; buildings with one that triggers now and hasn't been seen stay lit.
+
 ## 3.8.3 (2026-11-28)
 
 - **Japanese UI**: filled in interface text that still showed in Chinese; names of people, items, manuals and achievements in conditions now match the rest of the UI.
