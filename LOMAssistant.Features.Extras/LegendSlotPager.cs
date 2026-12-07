@@ -12,6 +12,7 @@ namespace LOMAssistant.Features.Extras;
 /// 传奇栏位翻页：结局后「保存传奇」和「图鉴 → 传奇」都只有 12 格。存档文件名是 Legend_{三位数}.dat，
 /// 栏位号本身没有上限，所以不多建格子，只在 12 格下面加「< n / N >」，翻页时把这 12 格改指第 n 页的栏位号再刷新。
 /// 打开保存传奇时自动翻到第一个有空格的页。
+/// 只用于 1.0.6001.3 以前的游戏：之后游戏自己有传奇翻页，栏位号的算法一样（第几页 × 12 + 格子号），存过的传奇照样在原来的页。
 /// </summary>
 public static class LegendSlotPager
 {
@@ -29,6 +30,10 @@ public static class LegendSlotPager
 	[HarmonyPatch(typeof(EndGamePanel), nameof(EndGamePanel.OnSaveLegendPanelOpen))]
 	public static void OnSaveLegendPanelOpen_Postfix(EndGamePanel __instance)
 	{
+		if (SaveSlotPatch.NativeLegendPaging)
+		{
+			return;
+		}
 		try
 		{
 			var tr = Traverse.Create(__instance);
@@ -52,6 +57,11 @@ public static class LegendSlotPager
 	[HarmonyPatch(typeof(LibraryPanel), nameof(LibraryPanel.OpenLegendPanel))]
 	public static void OpenLegendPanel_Postfix(LibraryPanel __instance)
 	{
+		// 1.0.6001.3 起游戏自己会翻页（页数见 SaveSlotPatch），不再加我们的
+		if (SaveSlotPatch.NativeLegendPaging)
+		{
+			return;
+		}
 		try
 		{
 			var tr = Traverse.Create(__instance);
@@ -89,6 +99,10 @@ public static class LegendSlotPager
 	[HarmonyPatch(typeof(EndGamePanel), "UpdateSaveLegendSlotPanel")]
 	public static bool UpdateSaveLegendSlotPanel_Prefix(EndGamePanel __instance, int slot)
 	{
+		if (SaveSlotPatch.NativeLegendPaging)
+		{
+			return true;
+		}
 		SaveLegendSlotPanel[] slots = Traverse.Create(__instance).Field("_saveSlots").GetValue<SaveLegendSlotPanel[]>();
 		if (slots == null)
 		{

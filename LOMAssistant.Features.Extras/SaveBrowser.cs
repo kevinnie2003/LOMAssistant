@@ -30,7 +30,8 @@ public class SaveBrowser : MonoBehaviour
 	private static readonly Color PaneColor = new Color(0.03f, 0.028f, 0.025f, 0.5f);
 
 	// 原来的这些子物体换成新界面后藏起来（只调透明、不停用：游戏打开面板时还会刷新、选中它们）
-	private static readonly string[] LoadHidden = { "Logo", "RecentSave", "AutoSave", "Line", "Scroll View", "Auto", "Manual", "Recent", "GamepadIcon", "GamepadIcon (1)" };
+	// 手柄按键图标 1.0.6001.3 起改名为 GamepadIcon_Delete…，还多了编辑标签的 GamepadIcon_SaveTag
+	private static readonly string[] LoadHidden = { "Logo", "RecentSave", "AutoSave", "Line", "Scroll View", "Auto", "Manual", "Recent", "GamepadIcon", "GamepadIcon (1)", "GamepadIcon_Delete", "GamepadIcon_Delete (2)", "GamepadIcon_SaveTag" };
 	private static readonly string[] SaveHidden = { "Logo", "Line", "Scroll View" };
 
 	/// <summary>心上人是「自己」：还没有心上人。</summary>
@@ -89,7 +90,9 @@ public class SaveBrowser : MonoBehaviour
 	private Image _portrait;
 	private Text _loverCaption, _loverName, _date, _info, _mission, _section, _lines;
 	private InputField _noteBox;
-	private Button _primaryButton, _deleteButton;
+	private Button _primaryButton, _deleteButton, _tagButton;
+	// 游戏的标签面板开着：关掉以后刷新一次，标签才显示出来
+	private bool _tagging;
 	// 批量删除：开着时点存档行是勾选；勾了哪些栏位；「删除选中」要在这之前再点一下才删
 	private bool _multi;
 	private readonly HashSet<string> _picked = new HashSet<string>();
@@ -515,6 +518,16 @@ public class SaveBrowser : MonoBehaviour
 				Delete(_shown);
 			}
 		});
+		// 存档标签（1.0.6001.3 起）：打开游戏自己的标签面板
+		_tagButton = MakeButton(_detail, "标签", 26, 464f, h - 88f, 140f, 62f);
+		_tagButton.onClick.AddListener(() =>
+		{
+			if (_shown != null && SaveTags.Edit(_panel, _shown.Slot))
+			{
+				_tagging = true;
+			}
+		});
+		_tagButton.gameObject.SetActive(false);
 	}
 
 	// ---------------- 内容 ----------------
@@ -873,6 +886,16 @@ public class SaveBrowser : MonoBehaviour
 			Place(time.rectTransform, x, 44f, 360f, 26f);
 			time.supportRichText = true;
 			time.text = SavedAt(e.Data) + "　" + e.Label + (e.Latest ? "　<color=#C9A26A>最新</color>" : "");
+			string tags = SaveTags.Describe(e.Data);
+			if (tags.Length > 0)
+			{
+				// 标签跟在后面，放不下的折到看不见的第二行，不压到右边的「删除」
+				time.rectTransform.anchorMax = new Vector2(1f, 1f);
+				time.rectTransform.offsetMax = new Vector2(-80f, time.rectTransform.offsetMax.y);
+				time.horizontalOverflow = HorizontalWrapMode.Wrap;
+				time.verticalOverflow = VerticalWrapMode.Truncate;
+				time.text += "　" + tags;
+			}
 		}
 		else
 		{
@@ -894,7 +917,9 @@ public class SaveBrowser : MonoBehaviour
 				Place(noteText.rectTransform, x - 6f, 80f, 0f, 30f);
 				noteText.rectTransform.anchorMax = new Vector2(1f, 1f);
 				noteText.rectTransform.offsetMax = new Vector2(-80f, noteText.rectTransform.offsetMax.y);
-				noteText.text = note.Length > 0 ? "【" + note + "】" : (e.CanNote ? "（无备注）" : "");
+				noteText.supportRichText = true;
+				noteText.verticalOverflow = VerticalWrapMode.Truncate;
+				noteText.text = NoteLine(e, note);
 				_rowNotes[e] = noteText;
 			}
 		}
@@ -1049,6 +1074,7 @@ public class SaveBrowser : MonoBehaviour
 		_noteBox.SetTextWithoutNotify(note);
 		SetButtonText(_primaryButton, e.Caption == NewGame ? "开始新游戏" : _isLoad ? "读取" : data == null ? "存到这里" : "覆盖这一栏");
 		_deleteButton.gameObject.SetActive(e.CanDelete && data != null);
+		_tagButton.gameObject.SetActive(!_multi && _isLoad && e.CanNote && data != null && SaveTags.CanEdit(_panel));
 		if (_multi)
 		{
 			UpdateMultiButtons();
@@ -1280,9 +1306,17 @@ public class SaveBrowser : MonoBehaviour
 		SaveNotePatch.SetNote(e.Slot, text);
 		if (_rowNotes.TryGetValue(e, out Text row) && row != null)
 		{
-			row.text = text.Length > 0 ? "【" + text + "】" : TextConverter.ForDisplay("（无备注）");
+			row.text = TextConverter.ForDisplay(NoteLine(e, text));
 			row.color = text.Length > 0 ? Gold : new Color(0.42f, 0.39f, 0.35f, 1f);
 		}
+	}
+
+	// 手动存档一行里的第三行：备注，后面跟着存档标签（1.0.6001.3 起）；没备注也没标签时写「（无备注）」
+	private static string NoteLine(Entry e, string note)
+	{
+		string tags = SaveTags.Describe(e.Data);
+		string head = note.Length > 0 ? "【" + note + "】" : tags.Length > 0 ? "" : e.CanNote ? "（无备注）" : "";
+		return head + (head.Length > 0 && tags.Length > 0 ? "　" : "") + tags;
 	}
 
 	/// <summary>正在备注框里打字：本 Mod 的热键不响应。</summary>
@@ -1332,6 +1366,16 @@ public class SaveBrowser : MonoBehaviour
 		if (!_isLoad)
 		{
 			return;
+		}
+		if (_tagging)
+		{
+			// 标签面板开着时不切分页；关了刷新列表（确定后游戏已经把标签存进存档），选回原来那一条
+			if (SaveTags.IsEditing(_panel))
+			{
+				return;
+			}
+			_tagging = false;
+			Refresh();
 		}
 		// 手柄 LB / RB 切换手动、自动存档
 		Gamepad pad = Gamepad.current;

@@ -185,10 +185,11 @@ Connect a large language model with your own API key to ask about the story and 
   - Manual and auto saves are on separate pages; the screen opens on the save you made last.
   - A switch at the top right of the load page lists them by slot or newest first; with newest first, the save page starts with an empty slot.
   - "Delete multiple" on the load page: tick several saves and delete them together, or select all.
+  - Save tags (from game 1.0.6001.3): shown after the note in the list; on the load page, select a manual save and click "Tags" to edit them in the game's own tag panel.
 
   <img src="media/save-browser.webp" width="640" alt="New load screen: save list with portraits and notes, and a detail pane with the portrait and the dialogue after loading">
 
-- **More slots**: 100 manual saves (20 in the base game), 5 pages of legend slots (1 page of 12), and 5 extra old copies of each auto save; all of these numbers can be changed in Settings.
+- **More slots**: 100 manual saves and 5 pages of legend slots (before game 1.0.6001.3 the base game had 20 and 1 page of 12; since then the game itself has this many), and 5 extra old copies of each auto save; all of these numbers can be changed in Settings.
 - **Save notes**: on the save screen, select a manual save and press F8 to write a note. Notes are synced with Steam Cloud, and notes from LOM_SaveSlotExpander and LOM_SaveSlotMemo are imported.
 
 ### Training
