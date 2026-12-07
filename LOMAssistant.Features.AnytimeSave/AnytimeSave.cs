@@ -947,17 +947,11 @@ public static class AnytimeSavePatches
 	[HarmonyPatch(typeof(Fungus.CameraManager), "OnGUI")]
 	public static bool CameraFade_Prefix() => !AnytimeSave.Replaying;
 
-	// 回放可能走到一个选项菜单，但菜单从没激活过、按钮缓存还是空的；原版这里会空引用，导致状态页其它分页关不掉
+	// 回放可能走到一个选项菜单，但菜单从没激活过、按钮缓存还是空的；1.0.6001.3 以前的原版这里会空引用，导致状态页其它分页关不掉。
+	// 只拦缓存为空的情况，其余照原版走（新版启用按钮后还会刷新选项）
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(CustomMenuDialog), "InteractableCacheButton")]
-	public static bool InteractableCacheButton_Prefix(CustomMenuDialog __instance, bool interactable)
-	{
-		var buttons = __instance.CachedButtons;
-		if (buttons == null) return false;
-		foreach (var button in buttons)
-			if (button != null) button.enabled = interactable;
-		return false;
-	}
+	public static bool InteractableCacheButton_Prefix(CustomMenuDialog __instance) => __instance.CachedButtons != null;
 
 	// 回放和恢复中不写原版存档、不删档、不解成就
 	[HarmonyPrefix]
