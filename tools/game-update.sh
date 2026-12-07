@@ -14,6 +14,9 @@ failed=()
 
 echo "== 游戏版本"
 cat "$GAME/Mortal_Data/StreamingAssets/build_info" 2>/dev/null; echo
+# 留一份这一版的游戏程序集：下次更新时才有上一版可以逐个方法对比（1.0.6001.3 更新时 6001.2 的没留下，只能和 6001.0 比）
+keep="../reference/managed_$(grep -o 'at [0-9/]*' "$GAME/Mortal_Data/StreamingAssets/build_info" | tr -d 'at /')"
+[ -d "$keep" ] || { mkdir -p "$keep" && cp "$M"/Mortal.*.dll "$M"/Assembly-CSharp.dll "$keep/" && echo "游戏程序集已留底到 $keep"; }
 
 echo; echo "== 1/5 编译（游戏删改了 Mod 直接用到的类型、方法，这里会报错；编译通过会装进游戏）"
 bash build.sh 2>&1 | grep -E " error |Installed" | sort -u
