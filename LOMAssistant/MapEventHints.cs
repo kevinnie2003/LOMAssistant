@@ -1064,6 +1064,11 @@ internal sealed class PositionOptionHints : MonoBehaviour
 		}
 		GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
 		MonoBehaviour pointed = _touched && selected != null ? _options.FirstOrDefault(o => o != null && o.isActiveAndEnabled && o.gameObject == selected) : null;
+		// 用鼠标时，鼠标移出选项卡后游戏还让它保持选中（青城日常这类列表），提示不能跟着鼠标走：只在鼠标还在这张卡上时显示
+		if (pointed != null && !_useSelection && !Bounds(pointed).Contains(_lastMouse))
+		{
+			pointed = null;
+		}
 		_pointed = pointed;
 	}
 
