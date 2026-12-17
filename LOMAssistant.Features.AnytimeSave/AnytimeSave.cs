@@ -64,7 +64,8 @@ public class SaveFile
 /// 存档 = 原版存档数据快照 + 本段剧情的执行记录（每句台词、选项、查询结果）。
 /// 读档时经标题界面清掉旧剧情，从记录的剧情入口重新执行，按记录跳过已完成的台词和选项、跳过数据修改，
 /// 走到存档时那一句再套一次快照，交还给玩家。不序列化 Lua 协程。
-/// 游戏更新改动了存读档相关的方法时（见 contract.tsv.gz）自动停用，不会冒险继续。
+/// 游戏更新后只有两种情况自动停用（见 Compatibility.cs、CompatibilityContract.cs）：用到的游戏成员没了或签名变了，
+/// 或者 SaveSystem 有绕过回放拦截的存档写入；只改了掷骰、随机数等回放相关的代码时照常启用并提示，重演对不上会在运行时停下。
 /// </summary>
 public partial class AnytimeSave : MonoBehaviour
 {

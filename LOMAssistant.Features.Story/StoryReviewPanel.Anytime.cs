@@ -71,6 +71,9 @@ public partial class StoryReviewPanel
 		ShowAnytime();
 	}
 
+	private GUIStyle _anytimeWarn;
+	private float _anytimeWarnScale;
+
 	private void DrawAnytime(Rect r)
 	{
 		AnytimeSave.AnytimeSave save = AnytimeSave.AnytimeSave.Instance;
@@ -125,7 +128,21 @@ public partial class StoryReviewPanel
 		{
 			GUI.Label(new Rect(x + S(10), r.y, r.xMax - x - S(10), h), save.Status(), Middle(_muted));
 		}
-		GUI.Label(new Rect(r.x, r.y + S(42), r.width, S(28)),
+		// 游戏改了回放相关的代码、还没核验时，这一行换成红字提示，鼠标停上去看完整说明
+		string warning = AnytimeSave.AnytimeSave.Warning;
+		if (warning != null)
+		{
+			if (_anytimeWarn == null || _anytimeWarnScale != _scale)
+			{
+				_anytimeWarnScale = _scale;
+				_anytimeWarn = new GUIStyle(_muted) { wordWrap = false, clipping = TextClipping.Clip };
+				_anytimeWarn.normal.textColor = Cinnabar;
+			}
+			var line = new Rect(r.x, r.y + S(42), r.width, S(28));
+			GUI.Label(line, "随时存档还没针对这一版游戏核验过，可以照常用。鼠标停在这里看说明。", _anytimeWarn);
+			Hover(line, warning);
+		}
+		else GUI.Label(new Rect(r.x, r.y + S(42), r.width, S(28)),
 			ConfigManager.AnytimeSaveLimit.Value > 0
 				? $"共 {saves.Count} 个，最多保留 {ConfigManager.AnytimeSaveLimit.Value} 个，超过自动删最旧的，有备注的不删（设置页可改）。鼠标停在存档上看当时的剧情和对白。"
 				: $"共 {saves.Count} 个，不自动删（设置页可设上限）。鼠标停在存档上看当时的剧情和对白。", _muted);

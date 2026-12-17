@@ -18,6 +18,10 @@ namespace LOMAssistant.Features.AnytimeSave
     //   FullTypes:   layout and every method body (nested state machines included).
     //   BodyMethods: method bodies we replace or whose input we rewrite.
     //   Members:     fields/methods used through reflection; only their signatures.
+    // Only two things disable the feature (Critical / UngatedWrites): a member we use is
+    // gone or changed signature, or SaveSystem writes saves / unlocks achievements outside
+    // the methods we block while replaying. A changed FullTypes / BodyMethods hash is a
+    // warning: replay may diverge, which the run-time guards catch.
     public static class CompatibilityContract
     {
         public static string Digest(string value)
@@ -63,7 +67,7 @@ namespace LOMAssistant.Features.AnytimeSave
         static readonly string[] Files = { "Mortal.Core.dll", "Mortal.Story.dll", "Mortal.Free.dll", "Fungus.dll", "mscorlib.dll", "UnityEngine.CoreModule.dll" };
         static readonly string[] FullTypes =
         {
-            "Mortal.Core.SaveSystem", "Mortal.Story.DiceMenuDialog", "Mortal.Story.DiceCheckResult", "Mortal.Story.DiceCheckAddition",
+            "Mortal.Story.DiceMenuDialog", "Mortal.Story.DiceCheckResult", "Mortal.Story.DiceCheckAddition",
             "System.Random", "UnityEngine.Random",
         };
         static readonly string[] BodyMethods =
@@ -82,7 +86,85 @@ namespace LOMAssistant.Features.AnytimeSave
             "Mortal.Core.SoundManager::PlayMusic", "Mortal.Core.SoundManager::PlayEnvSound", "Mortal.Core.SoundManager::StopMusic",
             "Mortal.Free.FreeManager::get_Instance", "Mortal.Free.FreeManager::_rand",
             "Mortal.Free.FreeManager::get_IsProcessing", "Mortal.Free.FreeManager::get_EnableHotKey",
+            "Mortal.Core.SaveSystem::get_Instance", "Mortal.Core.SaveSystem::get_CurrentSlot", "Mortal.Core.SaveSystem::SetSlot",
+            "Mortal.Core.SaveSystem::GetCurrentSaveData", "Mortal.Core.SaveSystem::ExecuteLoadGameData", "Mortal.Core.SaveSystem::GetSaveDataFile",
+            "Mortal.Core.SaveSystem::SaveUniverseData",
+            "Mortal.Core.SaveSystem::ExecuteSaveData", "Mortal.Core.SaveSystem::ExecuteSaveJsonData", "Mortal.Core.SaveSystem::SetAchivement",
+            "Mortal.Core.SaveSystem::DeleteSaveData",
         };
+        // SaveSystem methods we skip while replaying (AnytimeSavePatches): every disk write and achievement
+        // in SaveSystem must happen inside them, otherwise replay could overwrite native saves.
+        public const string WriteGateType = "Mortal.Core.SaveSystem";
+        static readonly string[] WriteGates = { "ExecuteSaveData", "ExecuteSaveJsonData", "SetAchivement", "DeleteSaveData" };
+        /// <summary>A missing or changed member signature: the feature cannot work. Other differences only mean replay may diverge.</summary>
+        public static bool Critical(string key)
+        {
+            return key.Contains("|S:");
+        }
+        /// <summary>Whether a contract line is still checked: older contracts list items that left the scope since (e.g. SaveSystem as a full type).</summary>
+        public static bool InScope(string key)
+        {
+            int bar = key.IndexOf('|');
+            if (bar < 0 || key.Length < bar + 3) return false;
+            string kind = key.Substring(bar + 1, 2), rest = key.Substring(bar + 3);
+            if (kind == "S:") return Members.Contains(rest);
+            if (kind == "T:") return IsFull(rest);
+            if (kind != "M:") return false;
+            int space = rest.IndexOf(' '), colon = rest.IndexOf("::", StringComparison.Ordinal), paren = rest.IndexOf('(');
+            if (space < 0 || colon < space || paren < colon) return false;
+            string type = rest.Substring(space + 1, colon - space - 1);
+            return IsFull(type) || BodyMethods.Contains(type + "::" + rest.Substring(colon + 2, paren - colon - 2));
+        }
+        /// <summary>Calls in SaveSystem (nested types included) that write files, unlock achievements or store
+        /// settings outside the write gates; empty when every such call goes through a gate.</summary>
+        public static List<string> UngatedWrites(string managed)
+        {
+            var found = new List<string>();
+            using (var module = ModuleDefinition.ReadModule(Path.Combine(managed, "Mortal.Core.dll")))
+            {
+                var root = module.Types.FirstOrDefault(t => t.FullName == WriteGateType);
+                if (root == null) { found.Add(WriteGateType + " missing"); return found; }
+                foreach (var gate in WriteGates)
+                    if (!root.Methods.Any(m => m.Name == gate)) found.Add(WriteGateType + "::" + gate + " missing");
+                foreach (var type in Types(new[] { root }))
+                foreach (var method in type.Methods)
+                {
+                    if (!method.HasBody || (type == root && WriteGates.Contains(method.Name))) continue;
+                    foreach (var i in method.Body.Instructions)
+                    {
+                        var callee = i.Operand as MethodReference;
+                        if (callee != null && Writes(callee)) found.Add(method.FullName + " -> " + callee.DeclaringType.FullName + "::" + callee.Name);
+                    }
+                }
+            }
+            return found.Distinct().ToList();
+        }
+        static bool Writes(MethodReference callee)
+        {
+            string name = callee.Name;
+            switch (callee.DeclaringType.FullName)
+            {
+                case "System.IO.File":
+                    return !(name == "Exists" || name == "OpenRead" || name == "OpenText" || name.StartsWith("Read", StringComparison.Ordinal) || name.StartsWith("Get", StringComparison.Ordinal));
+                case "System.IO.FileInfo":
+                    return name == "Delete" || name == "MoveTo" || name == "CopyTo" || name == "Replace" || name == "Create" || name == "CreateText"
+                        || name == "AppendText" || name == "Open" || name == "OpenWrite" || name.StartsWith("set_", StringComparison.Ordinal);
+                case "System.IO.Directory":
+                case "System.IO.DirectoryInfo":
+                    return name == "Delete" || name == "Move" || name == "MoveTo";
+                case "System.IO.FileStream":
+                case "System.IO.StreamWriter":
+                    return name == ".ctor" && callee.Parameters.Count > 0 && callee.Parameters[0].ParameterType.FullName == "System.String";
+                case "Steamworks.SteamUserStats":
+                    return name.StartsWith("Set", StringComparison.Ordinal) || name == "StoreStats" || name.StartsWith("Clear", StringComparison.Ordinal)
+                        || name.StartsWith("Reset", StringComparison.Ordinal) || name.StartsWith("Indicate", StringComparison.Ordinal) || name.StartsWith("Update", StringComparison.Ordinal);
+                case "Steamworks.SteamRemoteStorage":
+                    return name.Contains("Write") || name.Contains("Delete") || name.Contains("Forget") || name.Contains("Share");
+                case "UnityEngine.PlayerPrefs":
+                    return name.StartsWith("Set", StringComparison.Ordinal) || name.StartsWith("Delete", StringComparison.Ordinal) || name == "Save";
+            }
+            return false;
+        }
         static bool IsFull(string type)
         {
             return FullTypes.Any(t => type == t || type.StartsWith(t + "/", StringComparison.Ordinal));
@@ -137,7 +219,7 @@ namespace LOMAssistant.Features.AnytimeSave
         public static List<string> Differences(SortedDictionary<string, string> expected, SortedDictionary<string, string> current)
         {
             var differences = new List<string>();
-            foreach (var p in expected) { string value; if (!current.TryGetValue(p.Key, out value) || value != p.Value) differences.Add(p.Key); }
+            foreach (var p in expected) { string value; if (InScope(p.Key) && (!current.TryGetValue(p.Key, out value) || value != p.Value)) differences.Add(p.Key); }
             return differences;
         }
     }
