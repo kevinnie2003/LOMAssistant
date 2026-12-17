@@ -32,8 +32,9 @@ public partial class AnytimeSave
 			// 随时存档自己的代码两边都能用（回想只在新版读，见 StoryLogCompat）
 			var build = System.Text.RegularExpressions.Regex.Match(Application.version ?? "", @"(\d+)\.(\d+)\.(\d+)");
 			bool old = build.Success && new Version(int.Parse(build.Groups[1].Value), int.Parse(build.Groups[2].Value), int.Parse(build.Groups[3].Value)) < new Version(1, 0, 6001);
-			// 1.0.6001 以后按游戏版本各有一份契约（1.0.6001.3 加了存档标签，SaveSystem 变了）：对得上其中一份就行，新的在前
-			string[] contracts = old ? new[] { "contract-6000.tsv.gz" } : new[] { "contract.tsv.gz", "contract-6001.tsv.gz" };
+			// 1.0.6001 以后按游戏版本各有一份契约（1.0.6001.3 加了存档标签、1.0.6001.5 加了存档摘要缓存，SaveSystem 都变了）：
+			// 对得上其中一份就行，新的在前。contract = 1.0.6001.5 起，contract-6001.3 = 6001.3～6001.4，contract-6001 = 6001.0～6001.2
+			string[] contracts = old ? new[] { "contract-6000.tsv.gz" } : new[] { "contract.tsv.gz", "contract-6001.3.tsv.gz", "contract-6001.tsv.gz" };
 			var snapshot = CompatibilityContract.Snapshot(managed);
 			List<string> differences = null;
 			foreach (string name in contracts)
