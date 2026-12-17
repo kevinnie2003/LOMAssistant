@@ -2,6 +2,11 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.9.1 (2026-12-17)
+
+- **Game 1.0.6001.5 support**: save anywhere works again (the game update had turned it off). Earlier game versions keep working as before.
+- **Save anywhere**: small game updates no longer turn it off. It only turns itself off when the game changes how it writes saves, or when game code it relies on is gone. If a game update only changes the dice or random-number code, save anywhere still works and its page shows a line in red; hover over it for details. In that case, if a load doesn't match the story at the time of saving, it stops and returns to the title screen; your regular saves are not affected.
+
 ## 3.9.0 (2026-12-07)
 
 - **Game 1.0.6001.3 support**: save anywhere works again; the new save screens show the save tags the game added, and on the load page you can select a manual save and click **Tags** to edit them in the game's tag panel; gamepad button icons on the new load page no longer draw over it; the Duels gallery page's enemy data and the built-in condition table are updated for the new version. Earlier game versions keep working as before. After a game update the opening logos come back; run the installer once more to skip them.
