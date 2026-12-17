@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # 重新生成随时存档的兼容契约（LOMAssistant.Features.AnytimeSave/contract.tsv.gz）。
-# 契约只覆盖随时存档真正依赖的游戏代码（范围见 CompatibilityContract.cs），游戏更新改到这些地方时随时存档才会停用。
-# 游戏更新后先只对比：./tools/anytime-contract/generate.sh -   （列出改动的项目，没有改动时返回 0）
+# 契约只覆盖随时存档真正依赖的游戏代码（范围见 CompatibilityContract.cs）。游戏里只有两种改动会停用随时存档：
+#   用到的成员没了或签名变了；SaveSystem 有不经过回放拦截的存档写入（这条不看契约，直接查游戏）。
+# 掷骰、随机数等回放相关的代码变了只在随时存档页显示提示，照常可用；确认不影响回放后重新生成契约，提示就消失。
+# 游戏更新后先只对比：./tools/anytime-contract/generate.sh -   （逐项标出「会停用」「只提示」，没有改动时返回 0）
 # 确认改动不影响存读档后再生成：./tools/anytime-contract/generate.sh
+# 生成器要在 .NET Framework 或 Mono 上跑：.NET Core 起 double 常量转字符串的位数不同，会把 System.Random::Sample 误报成改动
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 GAME="${GAME:-D:/Steam/steamapps/common/LegendOfMortal}"
