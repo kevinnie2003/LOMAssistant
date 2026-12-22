@@ -235,29 +235,30 @@ public static class SaveNotePatch
 	}
 
 	// ---- 显示：在各存档栏位下方单独一行显示“【备注】” ----
+	// SetupText 的 data 1.0.6001.5 起从 GameSave 换成了 SaveSlotSummary，这里只看有没有存档，用 object 接
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(SaveSlotPanel), "SetupText")]
-	public static void SaveSlotPanel_SetupText_Postfix(SaveSlotPanel __instance, GameSave data)
+	public static void SaveSlotPanel_SetupText_Postfix(SaveSlotPanel __instance, object data)
 	{
 		AppendNote(__instance, data);
 	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(LoadSlotPanel), "SetupText")]
-	public static void LoadSlotPanel_SetupText_Postfix(LoadSlotPanel __instance, GameSave data)
+	public static void LoadSlotPanel_SetupText_Postfix(LoadSlotPanel __instance, object data)
 	{
 		AppendNote(__instance, data);
 	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(RecentSaveSlotPanel), "SetupText")]
-	public static void RecentSaveSlotPanel_SetupText_Postfix(RecentSaveSlotPanel __instance, GameSave data)
+	public static void RecentSaveSlotPanel_SetupText_Postfix(RecentSaveSlotPanel __instance, object data)
 	{
 		AppendNote(__instance, data);
 	}
 
-	private static void AppendNote(object panel, GameSave data)
+	private static void AppendNote(object panel, object data)
 	{
 		var tr = Traverse.Create(panel);
 		string note = data != null ? GetNote(tr.Field("_slot").GetValue<string>()) : "";

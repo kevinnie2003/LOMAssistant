@@ -146,7 +146,7 @@ public static class SkipActionPatch
 		// Same as LuaManager.ChangeScene("Free", ...) at the end of a location script.
 		SaveSystem.Instance.SaveUniverseData();
 		MissionManagerData missions = MissionManagerData.Instance;
-		missions.UpdateCheckMissions();
+		MissionCompat.UpdateCheckMissions(fromLoad: false);
 		if (missions.HasAnyMissionTrigger())
 		{
 			LOMAssistantPlugin.LogInfo("空过：触发任务剧情，进入剧情场景。");

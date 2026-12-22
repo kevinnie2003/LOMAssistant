@@ -505,7 +505,7 @@ public static class StoryNodes
 		SoundManager.Instance?.StopMusic();
 		SaveSystem.Instance.LoadGameData();
 		SaveSystem.Instance.SaveUniverseData();
-		MissionManagerData.Instance.UpdateCheckMissions();
+		MissionCompat.UpdateCheckMissions(fromLoad: true);
 		SceneController.Instance.LoadCurrentScene();
 		return "";
 	}
@@ -619,9 +619,10 @@ internal static class StoryNodePatches
 	[HarmonyPatch(typeof(RecentSaveSlotPanel), nameof(RecentSaveSlotPanel.Setup))]
 	public static void RecentSlot_Postfix(RecentSaveSlotPanel __instance) => StoryNodes.NameReplaySlot(__instance.Slot, __instance.GetFieldValue<UnityEngine.UI.Text>("_slotText"));
 
+	// _currentData 的类型 1.0.6001.5 起从 AutoGameSave 换成了 AutoSaveSlotSummary，都有 Slot，按名字取
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(AutoSaveSlotPanel), nameof(AutoSaveSlotPanel.Setup))]
-	public static void AutoSlot_Postfix(AutoSaveSlotPanel __instance) => StoryNodes.NameReplaySlot(__instance.GetFieldValue<AutoGameSave>("_currentData")?.Slot, __instance.GetFieldValue<UnityEngine.UI.Text>("_slotText"));
+	public static void AutoSlot_Postfix(AutoSaveSlotPanel __instance) => StoryNodes.NameReplaySlot(__instance.GetFieldValue<object>("_currentData")?.GetFieldValue<string>("Slot"), __instance.GetFieldValue<UnityEngine.UI.Text>("_slotText"));
 
 	// 读档、随时存档恢复、回到上一次的进度，都走这里
 	[HarmonyPrefix]

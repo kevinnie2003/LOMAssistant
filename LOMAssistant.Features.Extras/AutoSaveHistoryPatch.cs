@@ -159,7 +159,7 @@ public static class AutoSaveHistoryPatch
 	// Older autosaves show “｜旧档N” after the title.
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(AutoSaveSlotPanel), "SetupText")]
-	public static void AutoSaveSlotPanel_SetupText_Postfix(AutoSaveSlotPanel __instance, GameSave data)
+	public static void AutoSaveSlotPanel_SetupText_Postfix(AutoSaveSlotPanel __instance, object data)
 	{
 		var tr = Traverse.Create(__instance);
 		string slot = tr.Field("_slot").GetValue<string>();

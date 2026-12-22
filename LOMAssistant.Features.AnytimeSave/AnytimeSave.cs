@@ -670,7 +670,7 @@ public partial class AnytimeSave : MonoBehaviour
 		// 限时事件触发不了，要过一次行动才恢复。Story 不刷新：这里主线可能改当前剧本，重演要从 rootScript 开始，走完剧情游戏自己会刷新
 		if (loading.scene == "Free")
 		{
-			MissionManagerData.Instance.UpdateCheckMissions();
+			MissionCompat.UpdateCheckMissions(fromLoad: true);
 		}
 		trace = new List<Entry>(loading.trace); stamps = new List<ScriptStamp>(loading.scripts);
 		rootScript = loading.rootScript; target = loading.target; cursor = 0; active = -1;

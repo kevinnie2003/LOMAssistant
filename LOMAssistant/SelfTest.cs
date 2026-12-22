@@ -397,7 +397,7 @@ internal static class SelfTest
 			SaveSystem.Instance.SetSlot(slot);
 			SoundManager.Instance?.StopMusic();
 			SaveSystem.Instance.LoadGameData();
-			MissionManagerData.Instance.UpdateCheckMissions();
+			MissionCompat.UpdateCheckMissions(fromLoad: true);
 			SceneController.Instance.LoadCurrentScene();
 			loaded = true;
 		}
