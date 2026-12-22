@@ -2,11 +2,16 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.9.2 (2026-12-21)
+
+- **Earlier game versions**: fixed errors in 3.9.1 on game 1.0.6001.4 and earlier when loading a save-anywhere save, using **Skip turn** or using **Replay from here**.
+- **Branch saves**: on game 1.0.6001.5, quests trigger normally after **Replay from here**, and the auto save on the game's original load page shows "Story overview" again.
+
 ## 3.9.1 (2026-12-17)
 
 - **Game 1.0.6001.5 support**: save anywhere works again (the game update had turned it off). Earlier game versions keep working as before.
 - **Save anywhere**: small game updates no longer turn it off. It only turns itself off when the game changes how it writes saves, or when game code it relies on is gone. If a game update only changes the dice or random-number code, save anywhere still works and its page shows a line in red; hover over it for details. In that case, if a load doesn't match the story at the time of saving, it stops and returns to the title screen; your regular saves are not affected.
-- **Map building hints**: in study menus such as Daily Life in Qingcheng, an option's event hint no longer stays on screen and follows the mouse after the mouse leaves the option (#71).
+- **Map building hints**: in study menus such as Daily Life in Qingcheng, an option's event hint no longer stays on screen and follows the mouse after the mouse leaves the option.
 
 ## 3.9.0 (2026-12-07)
 
