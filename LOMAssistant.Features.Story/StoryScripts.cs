@@ -566,6 +566,44 @@ public static class StoryScripts
 		return true;
 	}
 
+	/// <summary>
+	/// 选了这个选项（或掷到这一档）以后的对白：这段剧本里这条路上的，直接接到别的剧本时加上那段剧本开头不分岔的。
+	/// 游戏里选项后面的已读标记和剧情图用的是同一份，两边的数字才一致。
+	/// </summary>
+	internal static List<string> ChoiceLines(StoryScript s, string kind, string key)
+	{
+		bool OnArm(List<StoryStep> path) => path.Any(st => st.Kind == kind && st.Key == key);
+		var lines = s.Talk.Where(t => OnArm(t.Path)).Select(t => t.Key).ToList();
+		foreach (StoryExit exit in s.Exits.Where(e => OnArm(e.Path) && !e.ToMap && !e.ToTitle))
+		{
+			StoryScript next = Get(FlowTarget(exit));
+			if (next != null && !string.Equals(next.Name, s.Name, StringComparison.OrdinalIgnoreCase))
+			{
+				lines.AddRange(next.Talk.Where(t => t.Path.Count == 0).Select(t => t.Key));
+			}
+		}
+		return lines.Distinct().ToList();
+	}
+
+	/// <summary>剧情图里一个去处自己的对白，按它最后一步算：选项、掷骰同 ChoiceLines；条件只算这一支的，和「分支判定手动选择」一样。</summary>
+	internal static List<string> ExitLines(StoryScript s, StoryExit exit)
+	{
+		StoryStep last = exit.Path.LastOrDefault();
+		if (last == null)
+		{
+			return new List<string>();
+		}
+		if (last.Kind != StoryStep.Branch)
+		{
+			return ChoiceLines(s, last.Kind, last.Key);
+		}
+		// 老写法每一支都记成 0，分不出哪句属于哪一支，不算
+		bool Same(StoryStep st) => st.Kind == last.Kind && st.Key == last.Key;
+		return s.Talk.SelectMany(t => t.Path).Concat(s.Exits.SelectMany(e => e.Path)).Any(st => Same(st) && st.Arm > 0)
+			? s.Talk.Where(t => t.Path.Any(st => Same(st) && st.Arm == last.Arm)).Select(t => t.Key).Distinct().ToList()
+			: new List<string>();
+	}
+
 	/// <summary>这些剧本的对白读过多少（全部周目）；没有对白返回 null。只差一句不写成 100，只读过一句不写成 0。</summary>
 	public static int? ReadPercent(IEnumerable<string> lines)
 	{

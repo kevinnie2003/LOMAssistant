@@ -367,16 +367,7 @@ internal static class OptionInfoPatch
 		{
 			return "";
 		}
-		bool OnArm(List<StoryStep> path) => path.Any(st => st.Kind == kind && st.Key == key);
-		var lines = s.Talk.Where(t => OnArm(t.Path)).Select(t => t.Key).ToList();
-		foreach (StoryExit exit in s.Exits.Where(e => OnArm(e.Path) && !e.ToMap && !e.ToTitle))
-		{
-			StoryScript next = StoryScripts.Get(StoryScripts.FlowTarget(exit));
-			if (next != null && !string.Equals(next.Name, s.Name, StringComparison.OrdinalIgnoreCase))
-			{
-				lines.AddRange(next.Talk.Where(t => t.Path.Count == 0).Select(t => t.Key));
-			}
-		}
+		List<string> lines = StoryScripts.ChoiceLines(s, kind, key);
 		if (lines.Count == 0)
 		{
 			return "";

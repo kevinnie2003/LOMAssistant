@@ -1192,8 +1192,8 @@ public partial class StoryReviewPanel
 		{
 			GUILayout.BeginVertical(_card);
 			GUILayout.Label(Cached(exit, () => OnPaper(StoryScripts.Describe(exit, TextConverter.ForDisplay)) + (box.Chain.Contains(exit.Target, StringComparer.OrdinalIgnoreCase) ? "" : "<color=#A3302A>" + ReadMark(exit) + "</color>")), _rich);
-			// 这一支自己的对白读过多少；接回本段的不标整段的比例，免得每个选项都写着同一个数
-			string own = Cached((exit, "对白"), () => StoryScripts.ReadPercent(OwnTalk(box.Last, new[] { exit.Path }).Select(t => t.Key)) is int read ? "对白读过 " + read + "%" : "");
+			// 这一支自己的对白读过多少，算法和游戏里选项后面的标记一样；接回本段的不标整段的比例，免得每个选项都写着同一个数
+			string own = Cached((exit, "对白"), () => StoryScripts.ReadPercent(StoryScripts.ExitLines(StoryScripts.Get(box.Last.Name) ?? box.Last, exit)) is int read ? "对白读过 " + read + "%" : "");
 			if (own.Length > 0)
 			{
 				GUILayout.Label(own, _muted);

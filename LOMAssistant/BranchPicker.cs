@@ -74,7 +74,7 @@ internal static class BranchPicker
 			{
 				arm.Condition = "以上条件都不满足";
 			}
-			foreach (var (path, _, key) in s.Talk.Where(t => On(t.Path, branch)))
+			foreach (string key in s.Talk.Where(t => On(t.Path, branch)).Select(t => t.Key).Distinct())
 			{
 				arm.Lines++;
 				if (read != null && !read.ExistKey(key))
