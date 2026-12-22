@@ -2,6 +2,10 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.9.3 (2026-12-22)
+
+- **Save anywhere**: saves that pass through scripts a story mod changes as they load can now be loaded, and no longer say a game update changed the script. Ones made before this update still can't be loaded; save again.
+
 ## 3.9.2 (2026-12-21)
 
 - **Earlier game versions**: fixed errors in 3.9.1 on game 1.0.6001.4 and earlier when loading a save-anywhere save, using **Skip turn** or using **Replay from here**.
