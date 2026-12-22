@@ -30,6 +30,10 @@ cp "$GAME/BepInEx/core/Mono.Cecil.dll" "$OUT/"
 "$CSC" -nologo -out:"$(cygpath -w "$OUT/check-members.exe")" -r:"$(cygpath -w "$OUT/Mono.Cecil.dll")" "$(cygpath -w tools/game-update/CheckMembers.cs)" >/dev/null \
 	&& "$OUT/check-members.exe" "$M" "$(cygpath -w .)" || failed+=("按名字找的成员")
 
+echo; echo "== 编好的 Mod 在留底的各版游戏上能不能跑（直接引用的游戏方法、字段有没有）"
+"$CSC" -nologo -out:"$(cygpath -w "$OUT/check-refs.exe")" -r:"$(cygpath -w "$OUT/Mono.Cecil.dll")" "$(cygpath -w tools/game-update/CheckRefs.cs)" >/dev/null \
+	&& "$OUT/check-refs.exe" bin/LOMAssistant.dll "$M" ../reference/managed_* || failed+=("旧版游戏缺的引用")
+
 echo; echo "== 3/5 随时存档兼容契约"
 ./tools/anytime-contract/generate.sh - || failed+=("随时存档契约")
 
