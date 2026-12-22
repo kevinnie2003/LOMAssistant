@@ -24,7 +24,8 @@ using UObject = UnityEngine.Object;
 namespace LOMAssistant.Features.AnytimeSave;
 
 [Serializable] public class Entry { public string kind, label, type, value; }
-[Serializable] public class ScriptStamp { public string name, hash; }
+// source：别的 Mod 在载入时改过这个剧本时，改之前（文件里）的哈希；没改过、以前的存档是空的
+[Serializable] public class ScriptStamp { public string name, hash, source; }
 [Serializable] public class DiceAddition { public string name, status; public int value, sign; }
 [Serializable] public class DiceValue { public int random, result; public string header; public List<DiceAddition> additions = new List<DiceAddition>(); }
 [Serializable] public class DiceState { public bool valid, resultReady, useFate; public int random, selection, count, min, max, rangeIndex, defaultMax; }
@@ -246,7 +247,12 @@ public partial class AnytimeSave : MonoBehaviour
 			var expected = loading.scripts.Find(x => x.name == name);
 			if (expected == null || expected.hash != hash) { Fail("剧情脚本版本不匹配：" + name); throw new InvalidDataException(message); }
 		}
-		if (stamp == null) stamps.Add(new ScriptStamp { name = name, hash = hash });
+		if (stamp == null)
+		{
+			// 有的剧情 Mod 不换文件，而是载入时往原版剧本里插内容：跑的和文件里的不一样，把文件里的也记下，读档前拿它核对
+			string source = FileHash(name);
+			stamps.Add(new ScriptStamp { name = name, hash = hash, source = source == hash ? "" : source });
+		}
 		Bind(env.Interpreter);
 		// 版本核对用的是原剧本的哈希；事件自选的等待先包上，再套记录/回放包装。包装结果只取决于剧本内容，按（改过的）内容的哈希缓存
 		string contentHash = ReferenceEquals(original, code) ? hash : Hash(code);
@@ -604,6 +610,7 @@ public partial class AnytimeSave : MonoBehaviour
 	/// <summary>
 	/// 存档经过的剧本里，被游戏更新改过（或删掉）的第一个；都没改是 null。
 	/// 只看存档记下的剧本：游戏更新大多不动已有剧情，没改到的随时存档照样能读。
+	/// 比的都是文件里的剧本；别的 Mod 载入时插的内容这里看不到，它变了由重演时的核对停下（见 PrepareScript）。
 	/// </summary>
 	public static string ChangedScript(List<ScriptStamp> scripts)
 	{
@@ -611,16 +618,20 @@ public partial class AnytimeSave : MonoBehaviour
 		foreach (ScriptStamp stamp in scripts)
 		{
 			if (stamp?.name == null || !stamp.name.EndsWith(".LuaScript", StringComparison.Ordinal)) continue;
-			if (!currentHashes.TryGetValue(stamp.name, out string now))
-			{
-				// 和游戏读剧本是同一个文件（Story/ChineseTraditional/剧本名），哈希算法和存档时一样
-				string text = DataHelper.LoadLuaScript(stamp.name.Substring(0, stamp.name.Length - 10));
-				now = text.Length > 0 ? Hash(text) : "";
-				currentHashes[stamp.name] = now;
-			}
-			if (now != stamp.hash) return stamp.name.Substring(0, stamp.name.Length - 10);
+			if (FileHash(stamp.name) != (string.IsNullOrEmpty(stamp.source) ? stamp.hash : stamp.source)) return stamp.name.Substring(0, stamp.name.Length - 10);
 		}
 		return null;
+	}
+
+	// 和游戏读剧本是同一个文件（Story/ChineseTraditional/剧本名，或剧情 Mod 顶替的文件），哈希算法和存档时一样
+	private static string FileHash(string name)
+	{
+		if (!currentHashes.TryGetValue(name, out string hash))
+		{
+			string text = DataHelper.LoadLuaScript(name.Substring(0, name.Length - 10));
+			currentHashes[name] = hash = text.Length > 0 ? Hash(text) : "";
+		}
+		return hash;
 	}
 
 	private void LoadFrom(SaveFile data)
