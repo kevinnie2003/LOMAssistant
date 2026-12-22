@@ -3,7 +3,7 @@
 内容和 README 一致，只做格式转换：去掉图片和「开发」一节（玩家用不到），
 标题加下划线，加粗、行内代码去掉标记，链接写成「文字（网址）」，表格转成两列对齐的行。
 用法：python tools/readme-to-txt.py README.md 输出路径 [--no-installer]
---no-installer：给不带安装器的包（N 网版）用，「安装」一节里安装器那段换成去哪下载安装器，卸载写成删 Mod 文件夹。
+--no-installer：给不带安装器的包用，「安装」一节里安装器那段换成去哪下载安装器，卸载写成删 Mod 文件夹。
 """
 import re
 import sys
@@ -39,15 +39,15 @@ INSTALL_SECTIONS = {'安装', '安裝', 'Install', '導入', '설치'}
 UNINSTALL = ('**卸载**', '**卸載**', '**Uninstall**', '**アンインストール**', '**제거**')
 RELEASES = 'https://github.com/kevinnie2003/LOMAssistant/releases/latest'
 NO_INSTALLER = {
-    'README.md': ('**这个压缩包不带安装器**（N 网版）。想用安装器，可以从 [GitHub](%s)下载 `LOMAssistant-Installer.exe`。',
+    'README.md': ('**这个压缩包不带安装器**。想用安装器，可以从 [GitHub](%s)下载 `LOMAssistant-Installer.exe`。',
                   '**卸载**：删掉游戏目录里的 `BepInEx\\plugins\\LOMAssistant` 文件夹。存档不受影响。'),
-    'README.zh-Hant.md': ('**這個壓縮包不附安裝器**（N 網版）。想用安裝器，可以從 [GitHub](%s)下載 `LOMAssistant-Installer.exe`。',
+    'README.zh-Hant.md': ('**這個壓縮包不附安裝器**。想用安裝器，可以從 [GitHub](%s)下載 `LOMAssistant-Installer.exe`。',
                           '**卸載**：刪掉遊戲資料夾裡的 `BepInEx\\plugins\\LOMAssistant` 資料夾。存檔不受影響。'),
-    'README.en.md': ('**This zip has no installer** (Nexus version). To use the installer, download `LOMAssistant-Installer.exe` from [GitHub](%s).',
+    'README.en.md': ('**This zip has no installer**. To use the installer, download `LOMAssistant-Installer.exe` from [GitHub](%s).',
                      '**Uninstall**: delete the `BepInEx\\plugins\\LOMAssistant` folder in the game folder. Saves are not touched.'),
-    'README.ja.md': ('**この ZIP にはインストーラーが入っていません**（Nexus 版）。インストーラーを使う場合は [GitHub](%s)から `LOMAssistant-Installer.exe` をダウンロードしてください。',
+    'README.ja.md': ('**この ZIP にはインストーラーが入っていません**。インストーラーを使う場合は [GitHub](%s)から `LOMAssistant-Installer.exe` をダウンロードしてください。',
                      '**アンインストール**：ゲームフォルダの `BepInEx\\plugins\\LOMAssistant` フォルダを削除します。セーブデータには影響しません。'),
-    'README.ko.md': ('**이 압축 파일에는 설치 프로그램이 없습니다**(Nexus 버전). 설치 프로그램을 쓰려면 [GitHub](%s)에서 `LOMAssistant-Installer.exe`를 내려받으세요.',
+    'README.ko.md': ('**이 압축 파일에는 설치 프로그램이 없습니다**. 설치 프로그램을 쓰려면 [GitHub](%s)에서 `LOMAssistant-Installer.exe`를 내려받으세요.',
                      '**제거**: 게임 폴더의 `BepInEx\\plugins\\LOMAssistant` 폴더를 지우세요. 저장 데이터에는 영향이 없습니다.'),
 }
 

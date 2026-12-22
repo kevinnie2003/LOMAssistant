@@ -1,4 +1,5 @@
-"""打发布包：把 release/pkg 打成 LOMAssistant.zip、release/咖啡伴侣 vX.Y.Z.zip 和不带安装器的 LOMAssistant-NoInstaller.zip。
+"""打发布包：把 release/pkg 打成 LOMAssistant.zip、release/咖啡伴侣 vX.Y.Z.zip 和不带安装器的 LOMAssistant-NoInstaller.zip
+（release/ 里另存一份「咖啡伴侣 vX.Y.Z 无安装器.zip」，发群用）。
 
 用法（仓库根目录）：python -I -X utf8 tools/pack.py 2.8.3 [--new-installer]
 事先要编译好 Mod（./build.sh），并把 bin/LOMAssistant.dll 复制到 release/pkg/BepInEx/plugins/LOMAssistant/。
@@ -72,7 +73,7 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
             z.write(os.path.join(d, f), rel + '/' + f)
 shutil.copyfile(out, os.path.join(base, 'release', '咖啡伴侣 v' + version + '.zip'))
 
-# 不带安装器 exe 的包：只传 Nexus（Nexus 会把含 exe 的上传自动隔离），说明换成不带安装器的版本，其余和完整包一样
+# 不带安装器 exe 的包：传 Nexus（会把含 exe 的上传自动隔离）、GitHub，也发 QQ 群，说明换成不带安装器的版本，其余和完整包一样
 nexus = os.path.join(base, 'LOMAssistant-NoInstaller.zip')
 manual_names = {m for _, m in MANUALS}
 with zipfile.ZipFile(out) as src, zipfile.ZipFile(nexus, 'w', zipfile.ZIP_DEFLATED) as dst:
@@ -83,11 +84,12 @@ with zipfile.ZipFile(out) as src, zipfile.ZipFile(nexus, 'w', zipfile.ZIP_DEFLAT
             dst.writestr(item, open(os.path.join(noinst, item.filename), 'rb').read())
         else:
             dst.writestr(item, src.read(item.filename))
-print('nexus zip', os.path.getsize(nexus), 'bytes')
+shutil.copyfile(nexus, os.path.join(base, 'release', '咖啡伴侣 v' + version + ' 无安装器.zip'))
+print('no-installer zip', os.path.getsize(nexus), 'bytes')
 
 # release 文件夹只留这一版的压缩包（网盘上的旧包不动）
 for f in os.listdir(os.path.join(base, 'release')):
-    if f.endswith('.zip') and f != '咖啡伴侣 v' + version + '.zip':
+    if f.endswith('.zip') and f not in ('咖啡伴侣 v' + version + '.zip', '咖啡伴侣 v' + version + ' 无安装器.zip'):
         os.remove(os.path.join(base, 'release', f))
         print('removed old', f)
 
