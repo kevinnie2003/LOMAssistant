@@ -2,6 +2,12 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.10.0 (2026-12-22)
+
+- **Story map**: the right column has a new "Dialogue" view with the full text of the selected scene, split by option and condition, with unread lines marked. Click a row in a box to see only that branch. Stories you haven't played are shown too.
+- **Story map**: opening a quest now selects its first scene.
+- **Read percentage**: each way on in the story map shows how much of its own branch you have read, and ways that lead back into the same scene no longer show the whole scene's percentage. 100% only appears when every line has been read. Options that have never come up are listed at the end of the scene's dialogue.
+
 ## 3.9.3 (2026-12-22)
 
 - **Save anywhere**: saves that pass through scripts a story mod changes as they load can now be loaded, and no longer say a game update changed the script. Ones made before this update still can't be loaded; save again.
