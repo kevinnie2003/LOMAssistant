@@ -147,6 +147,7 @@ public partial class StoryReviewPanel : MonoBehaviour
 			{
 				_reading.Clear();
 				_texts.Clear();
+				_talk = null;
 				// 每次打开先看「此刻」，内容重新整理；数值页也重新整理（窗口关着时可能修炼、锻造升了级）
 				_tab = 0;
 				_showChangelog = false;

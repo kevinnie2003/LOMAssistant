@@ -607,13 +607,16 @@ public static class StoryAtlas
 	}
 
 	/// <summary>一句台词的文字（简体、去掉格式），读不到返回空。</summary>
-	public static string LineText(string key)
+	public static string LineText(string key) => TextConverter.ToSimplified(LineRaw(key));
+
+	/// <summary>一句台词的原文（游戏当前语言，不转简体，去掉格式），读不到返回空。</summary>
+	internal static string LineRaw(string key)
 	{
 		try
 		{
 			string text = LocalizationManager.Instance.LocaleResolver.GetStoryText(key);
 			// 去掉格式标记：<color=…> 这种，还有 {size=50}…{/size} 这种
-			return string.IsNullOrWhiteSpace(text) || text == key ? "" : TextConverter.ToSimplified(System.Text.RegularExpressions.Regex.Replace(text, @"<[^>]+>|\{/?[a-zA-Z]+(=[^}]*)?\}", "")).Replace("\n", " ").Trim();
+			return string.IsNullOrWhiteSpace(text) || text == key ? "" : System.Text.RegularExpressions.Regex.Replace(text, @"<[^>]+>|\{/?[a-zA-Z]+(=[^}]*)?\}", "").Replace("\n", " ").Trim();
 		}
 		catch
 		{

@@ -566,7 +566,7 @@ public static class StoryScripts
 		return true;
 	}
 
-	/// <summary>这些剧本的对白读过多少（全部周目）；没有对白返回 null。</summary>
+	/// <summary>这些剧本的对白读过多少（全部周目）；没有对白返回 null。只差一句不写成 100，只读过一句不写成 0。</summary>
 	public static int? ReadPercent(IEnumerable<string> lines)
 	{
 		var keys = new HashSet<string>(lines, StringComparer.Ordinal);
@@ -575,7 +575,7 @@ public static class StoryScripts
 			return null;
 		}
 		int read = keys.Count(k => ReadStorySystem.Instance.ExistKey(k));
-		return (int)Math.Round(100.0 * read / keys.Count);
+		return read == 0 ? 0 : read == keys.Count ? 100 : Math.Min(99, Math.Max(1, (int)Math.Round(100.0 * read / keys.Count)));
 	}
 
 	/// <summary>剧情记录（回想里那一行）的文字。</summary>

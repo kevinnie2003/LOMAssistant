@@ -42,6 +42,8 @@ public partial class StoryReviewPanel
 		public readonly List<string> Full = new List<string>();
 		public string Effects = "";
 		public readonly List<StoryExit> Exits = new List<StoryExit>();
+		/// <summary>走到这一行要经过的分岔，「对白」页按它挑出这一支的对白。</summary>
+		public readonly List<List<StoryStep>> Paths = new List<List<StoryStep>>();
 		public bool Back;
 		/// <summary>排版后的折线，只影响绘制，不参与剧情连接和判定。</summary>
 		public Vector2[] Points;
@@ -99,11 +101,15 @@ public partial class StoryReviewPanel
 		_flowPicked = null;
 		_flowScroll = Vector2.zero;
 		_flowPickScript = pickScript;
+		_flowPickFirst = pickScript == null;
+		_flowWay = -1;
 		_flowSearch = "";
 		_flowListQuery = null;
 	}
 
 	private string _flowPickScript;
+	/// <summary>从左边列表打开任务时先选中开头那一段，右栏直接有内容。</summary>
+	private bool _flowPickFirst;
 	/// <summary>此刻页点「在剧情图里看」：剧本读完后打开它所在任务的剧情图，选中这一段。</summary>
 	private string _flowJumpScript;
 	private string _flowListQuery;
@@ -277,6 +283,13 @@ public partial class StoryReviewPanel
 			_flowBuiltVersion = StoryNodes.Version;
 			_flowBuiltAtlasVersion = StoryAtlas.Version;
 			_flowPicked = _flowPicked == null ? null : _flow.Boxes.FirstOrDefault(b => b.Id == _flowPicked.Id);
+			if (_flowPicked == null || _flowWay >= _flowPicked.Ways.Count) _flowWay = -1;
+		}
+		if (_flowPickFirst)
+		{
+			_flowPickFirst = false;
+			_flowPicked = _flow.Boxes.FirstOrDefault(b => !b.Terminal);
+			_flowDetailScroll = Vector2.zero;
 		}
 		if (_flowPickScript != null)
 		{
@@ -284,13 +297,14 @@ public partial class StoryReviewPanel
 			if (target != null)
 			{
 				_flowPicked = target;
+				_flowWay = -1;
 				_flowScroll = new Vector2(Mathf.Max(0, target.Rect.x - S(80)), Mathf.Max(0, target.Rect.y - S(120)));
 			}
 			_flowPickScript = null;
 		}
 		string place = FlowMissions(_flowMission).All(m => m.Position == _flowMission.Position) ? _flowMission.Place : "";
 		GUI.Label(new Rect(area.x, area.y, area.width, S(36)), $"<b>{FlowTitle(_flowMission)}</b>　<color=#73644F>{FlowWhen(_flowMission)}{(place.Length > 0 ? " · " + place : "")}{(_flow.Cut ? " · 太长，只画了前 " + FlowLimit + " 段" : "")}</color>", _label);
-		float detailWidth = _flowPicked != null ? Mathf.Min(S(460), area.width * 0.36f) : 0;
+		float detailWidth = _flowPicked == null ? 0 : _flowTalk ? Mathf.Min(S(560), area.width * 0.44f) : Mathf.Min(S(460), area.width * 0.36f);
 		var canvas = new Rect(area.x, area.y + S(44), area.width - detailWidth - (detailWidth > 0 ? S(12) : 0), area.height - S(44));
 		Fill(canvas, PaperLight);
 		Frame(canvas, Edge, 1);
@@ -303,7 +317,7 @@ public partial class StoryReviewPanel
 			DragScroll("flowDetail", detail, ref _flowDetailScroll);
 			GUILayout.BeginArea(new Rect(detail.x + S(12), detail.y + S(10), detail.width - S(24), detail.height - S(20)));
 			_flowDetailScroll = GUILayout.BeginScrollView(_flowDetailScroll);
-			DrawBoxDetail(_flowPicked);
+			DrawBoxDetail(_flowPicked, detail.width - S(24), detail.height - S(20));
 			GUILayout.EndScrollView();
 			GUILayout.EndArea();
 		}
@@ -543,7 +557,7 @@ public partial class StoryReviewPanel
 					{
 						link.Labels.Add(label);
 					}
-					AddWay(from, to, FlowPathKey(exit.Path) + (exit.AfterScene ? "/after-scene" : "/exit"), ShortLabel(exit), label, exit, link.Back);
+					AddWay(from, to, FlowPathKey(exit.Path) + (exit.AfterScene ? "/after-scene" : "/exit"), ShortLabel(exit), label, exit, exit.Path, link.Back);
 				}
 				// 选了还留在本段、之后合回来的选项：也列成一行，写上它改什么
 				var leaving = new HashSet<string>(from.Last.Exits.SelectMany(x => x.Path).Where(st => st.Kind == StoryStep.Option).Select(st => st.Key));
@@ -555,6 +569,7 @@ public partial class StoryReviewPanel
 					}
 					var stay = new FlowWay { Short = "「" + Short(StoryScripts.OptionText(option.Key), 12) + "」" };
 					stay.Full.Add(option.Key);
+					stay.Paths.AddRange(OptionPaths(from.Last, option.Key));
 					stay.Effects = string.Join("　", from.Last.Effects.Where(x => x.Path.Any(st => st.Key == option.Key) && !x.Text.Contains("暂存")).Select(x => x.Text).Distinct().ToArray());
 					from.Ways.Add(stay);
 				}
@@ -578,7 +593,7 @@ public partial class StoryReviewPanel
 					{
 						link.Labels.Add(label);
 					}
-					AddWay(from, to, FlowPathKey(path) + "/duel-loss", (path.Count > 0 ? StepShort(path[path.Count - 1]) + " · " : "") + "决斗输了", label, null, false);
+					AddWay(from, to, FlowPathKey(path) + "/duel-loss", (path.Count > 0 ? StepShort(path[path.Count - 1]) + " · " : "") + "决斗输了", label, null, path, false);
 				}
 				// 死亡（生死簿）不是「回到标题」，单独画出来
 				foreach (var (path, death, id) in from.Last.Endings.Where(e => e.Death))
@@ -596,13 +611,13 @@ public partial class StoryReviewPanel
 					{
 						link.Labels.Add(label);
 					}
-					AddWay(from, to, FlowPathKey(path) + "/death", path.Count > 0 ? StepShort(path[path.Count - 1]) : "接着", label, null, false);
+					AddWay(from, to, FlowPathKey(path) + "/death", path.Count > 0 ? StepShort(path[path.Count - 1]) : "接着", label, null, path, false);
 				}
 			}
 		}
 
 		// 同一个去处、同一条原始分岔路径合成一行，译文只负责显示。
-		void AddWay(FlowBox from, FlowBox to, string key, string shortText, string full, StoryExit exit, bool back)
+		void AddWay(FlowBox from, FlowBox to, string key, string shortText, string full, StoryExit exit, List<StoryStep> path, bool back)
 		{
 			FlowWay way = from.Ways.Find(w => w.To == to && w.Key == key);
 			if (way == null)
@@ -618,6 +633,7 @@ public partial class StoryReviewPanel
 			{
 				way.Exits.Add(exit);
 			}
+			way.Paths.Add(path);
 		}
 
 		FlowGraph Layout()
@@ -1053,6 +1069,10 @@ public partial class StoryReviewPanel
 				{
 					FlowWay way = box.Ways[k];
 					var row = new Rect(box.Rect.x + S(1), box.RowsTop + k * RowHeight, box.Rect.width - S(2), RowHeight);
+					if (picked && _flowTalk && k == _flowWay)
+					{
+						Fill(row, new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, 0.18f));
+					}
 					if (k > 0)
 					{
 						Fill(new Rect(row.x + S(10), row.y, row.width - S(20), 1), new Color(InkLine.r, InkLine.g, InkLine.b, InkLine.a * 0.35f));
@@ -1089,10 +1109,19 @@ public partial class StoryReviewPanel
 				string full = way.Full.Count > 0 && way.To == null ? "「" + StoryScripts.OptionText(way.Full[0]) + "」" : string.Join("\n", way.Full.ToArray());
 				string tip = (full.Length > 0 ? full : way.Short) + (way.To != null && !way.To.Terminal ? "\n→ " + way.To.Title : way.To != null ? "\n→ " + way.To.Title : "\n选了以后还在这一段里，之后合回来") + (way.Effects.Length > 0 ? "\n" + way.Effects : "");
 				Hover(row, tip);
+				// 点一行：右栏换成这一支的对白
+				if (box != entry && GUI.Button(row, GUIContent.none, GUIStyle.none))
+				{
+					_flowPicked = box;
+					_flowWay = k;
+					_flowTalk = true;
+					_flowDetailScroll = Vector2.zero;
+				}
 			}
 			if (box != entry && !box.Terminal && GUI.Button(box.Rect, GUIContent.none, GUIStyle.none))
 			{
 				_flowPicked = box;
+				_flowWay = -1;
 				_flowDetailScroll = Vector2.zero;
 			}
 		}
@@ -1115,7 +1144,7 @@ public partial class StoryReviewPanel
 		GUI.EndScrollView();
 	}
 
-	private void DrawBoxDetail(FlowBox box)
+	private void DrawBoxDetail(FlowBox box, float width, float height)
 	{
 		GUILayout.Label(string.Join(" → ", box.Chain.ToArray()), _muted);
 		GUILayout.Label(box.Title, _heading);
@@ -1136,7 +1165,25 @@ public partial class StoryReviewPanel
 			return;
 		}
 		GUILayout.Space(S(10));
-		GUILayout.Label("接下来", _heading);
+		GUILayout.BeginHorizontal();
+		float half = (width - S(30)) / 2f;
+		if (GUILayout.Button("接下来", _flowTalk ? _button : _primary, GUILayout.Width(half), Ctl()) && _flowTalk)
+		{
+			_flowTalk = false;
+			_flowDetailScroll = Vector2.zero;
+		}
+		if (GUILayout.Button("对白", _flowTalk ? _primary : _button, GUILayout.Width(half), Ctl()) && !_flowTalk)
+		{
+			_flowTalk = true;
+			_flowDetailScroll = Vector2.zero;
+		}
+		GUILayout.EndHorizontal();
+		GUILayout.Space(S(6));
+		if (_flowTalk)
+		{
+			DrawTalk(box, width, height);
+			return;
+		}
 		if (box.Last.Exits.Count == 0)
 		{
 			GUILayout.Label("这一段之后没有直接接着的剧本", _muted);
@@ -1144,7 +1191,13 @@ public partial class StoryReviewPanel
 		foreach (StoryExit exit in box.Last.Exits)
 		{
 			GUILayout.BeginVertical(_card);
-			GUILayout.Label(Cached(exit, () => OnPaper(StoryScripts.Describe(exit, TextConverter.ForDisplay)) + "<color=#A3302A>" + ReadMark(exit) + "</color>"), _rich);
+			GUILayout.Label(Cached(exit, () => OnPaper(StoryScripts.Describe(exit, TextConverter.ForDisplay)) + (box.Chain.Contains(exit.Target, StringComparer.OrdinalIgnoreCase) ? "" : "<color=#A3302A>" + ReadMark(exit) + "</color>")), _rich);
+			// 这一支自己的对白读过多少；接回本段的不标整段的比例，免得每个选项都写着同一个数
+			string own = Cached((exit, "对白"), () => StoryScripts.ReadPercent(OwnTalk(box.Last, new[] { exit.Path }).Select(t => t.Key)) is int read ? "对白读过 " + read + "%" : "");
+			if (own.Length > 0)
+			{
+				GUILayout.Label(own, _muted);
+			}
 			string effects = Cached((exit, "效果", PanelTheme.Dark, LOMAssistant.Config.ConfigManager.ColorOptionDeltas.Value), () => PanelDeltas(string.Join("　", box.Last.EffectsOn(exit).ToArray())));
 			if (effects.Length > 0)
 			{
