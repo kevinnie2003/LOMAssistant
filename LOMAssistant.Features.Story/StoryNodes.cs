@@ -293,11 +293,25 @@ public static class StoryNodes
 	/// <summary>游戏造了一份存档（手动存、自动存、随时存档取快照都会走这里）：记下它此刻在哪条线的第几个节点。</summary>
 	internal static void SaveCreated(GameSave save)
 	{
+		if (_autoSaving)
+		{
+			_autoSave = save;
+		}
 		if (save == null || _line == null || _writing != null)
 		{
 			return;
 		}
 		_lineage.Marks[save.TimeTick] = new StoryMark { Line = _line, Seq = _lineage.Seq };
+	}
+
+	/// <summary>游戏这次自动存档造出来的那份数据：写完盘就轮到收录节点，直接拿来用，不再造一份。</summary>
+	private static GameSave _autoSave;
+	private static bool _autoSaving;
+
+	internal static void AutoSaving(bool on)
+	{
+		_autoSaving = on;
+		_autoSave = null;
 	}
 
 	/// <summary>存档写到硬盘以后把对应关系也存下来。</summary>
@@ -341,29 +355,28 @@ public static class StoryNodes
 	/// <summary>
 	/// 游戏自动存档时收录一份：剧情里的自动存档点、每旬开头的养成（战斗开打前的自动存档不收）。
 	/// 起始剧本就是游戏这次自动存档记下的那一个，重玩时和读自动存档一样从它开头开始。
+	/// 收录了返回 true（对应关系已经一起存下来）。
 	/// </summary>
-	internal static void AutoSaved()
+	internal static bool AutoSaved()
 	{
 		try
 		{
 			PlayerStatManagerData player = PlayerStatManagerData.Instance;
 			if (player == null || SaveSystem.Instance == null || !ConfigManager.EnableStoryReview.Value || AnytimeSave.AnytimeSave.Replaying || AnytimeSave.AnytimeSave.Restoring)
 			{
-				return;
+				return false;
 			}
 			string script = player.GetFieldValue<string>("_startStoryScript");
-			if (!string.IsNullOrEmpty(script))
-			{
-				Keep(script);
-			}
+			return !string.IsNullOrEmpty(script) && Keep(script);
 		}
 		catch (Exception ex)
 		{
 			FileLogger.LogWarning("[剧情回顾] 收录失败: " + ex.Message);
+			return false;
 		}
 	}
 
-	private static void Keep(string script)
+	private static bool Keep(string script)
 	{
 		Load();
 		if (_line == null)
@@ -376,13 +389,23 @@ public static class StoryNodes
 		if (!ReferenceEquals(now, null) && Visible.Any(n => n.Line != _line && string.Equals(n.Script, script, StringComparison.OrdinalIgnoreCase)
 			&& n.Year == now.Year && n.Month == now.Month && n.Stage == (int)now.Stage))
 		{
-			return;
+			return false;
 		}
-		// 1.0.6001 起多了可选参数 includeStoryLog（回想记录要不要写进存档），反射调用要把它传上
-		object[] args = CreateSave.GetParameters().Length == 0 ? null : new object[] { true };
-		if (!(CreateSave.Invoke(SaveSystem.Instance, args) is GameSave save))
+		GameSave save = _autoSave;
+		if (save != null)
 		{
-			return;
+			// 造这份数据时可能还没有进度线，补记一次
+			SaveCreated(save);
+		}
+		else
+		{
+			// 1.0.6001 起多了可选参数 includeStoryLog（回想记录要不要写进存档），反射调用要把它传上
+			object[] args = CreateSave.GetParameters().Length == 0 ? null : new object[] { true };
+			save = CreateSave.Invoke(SaveSystem.Instance, args) as GameSave;
+			if (save == null)
+			{
+				return false;
+			}
 		}
 		save.StartStoryScript = script;
 		// 同一条线上这个剧本只留最新一份
@@ -413,6 +436,7 @@ public static class StoryNodes
 			Saved = DateTime.Now
 		};
 		SaveIndex();
+		return true;
 	}
 
 	private static string FirstLine(string text)
@@ -602,17 +626,24 @@ internal static class StoryNodePatches
 	[HarmonyPatch(typeof(SaveSystem), "CreateSaveData")]
 	public static void CreateSaveData_Postfix(GameSave __result) => StoryNodes.SaveCreated(__result);
 
+	[HarmonyPrefix]
+	[HarmonyPatch(typeof(SaveSystem), "AutoSaveData")]
+	public static void AutoSaveData_Prefix() => StoryNodes.AutoSaving(true);
+
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(SaveSystem), "AutoSaveData")]
 	public static void AutoSaveData_Postfix(string slot)
 	{
-		// 战斗开打前的自动存档（auto_battle）不收录，只收剧情（auto）和养成（auto_free）
-		if (slot != "auto_battle")
+		// 战斗开打前的自动存档（auto_battle）不收录，只收剧情（auto）和养成（auto_free）；收录时已经存过对应关系，不用再存一遍
+		if (slot == "auto_battle" || !StoryNodes.AutoSaved())
 		{
-			StoryNodes.AutoSaved();
+			StoryNodes.Flush();
 		}
-		StoryNodes.Flush();
 	}
+
+	[HarmonyFinalizer]
+	[HarmonyPatch(typeof(SaveSystem), "AutoSaveData")]
+	public static void AutoSaveData_Finalizer() => StoryNodes.AutoSaving(false);
 
 	// 读档页的「最近存档」和自动存档卡片：重玩用的存档位显示成「剧情回顾」，不显示「传奇replay」
 	[HarmonyPostfix]
