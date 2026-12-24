@@ -805,6 +805,7 @@ internal static class EventPickerPatch
 	[HarmonyPatch(typeof(PositionResultData), "GetResult")]
 	public static bool GetResult_Prefix(PositionResultData __instance, ref string __result)
 	{
+		_drawn = __instance.name;
 		try
 		{
 			if (EventPicker.TryPick(__instance, out string result))
@@ -830,6 +831,37 @@ internal static class EventPickerPatch
 			FileLogger.LogWarning("[事件规则] 按规则抽事件失败，按原本随机: " + ex.Message);
 		}
 		return true;
+	}
+
+	/// <summary>游戏自己刚从哪个事件池抽过（选中的事件、「总是」「不出」在那时已经用上）。</summary>
+	private static string _drawn;
+
+	// 别的 Mod 可以在 Position 这一层直接给结果，游戏自己的抽取（GetResult）就不执行，选中的事件和规则没地方用上：
+	// 这时在 Mod 给出结果之后补上。没选、也没设规则的，照 Mod 给的结果走
+	[HarmonyPostfix]
+	[HarmonyPriority(Priority.Last)]
+	[HarmonyPatch(typeof(CheckPointManager), "Position")]
+	public static void Position_Postfix(CheckPointManager __instance, string name, ref string __result)
+	{
+		bool drawn = _drawn == name;
+		_drawn = null;
+		if (drawn)
+		{
+			return;
+		}
+		try
+		{
+			PositionResultData pool = __instance.GetFieldValue<PositionResultConfig>("_position")?.List?.FirstOrDefault(p => p != null && p.name == name);
+			if (pool != null && (EventPicker.TryPick(pool, out string result) || EventRules.TryReplace(pool, __result, out result)))
+			{
+				FileLogger.Log("[事件自选] " + name + "：抽取由别的 Mod 接管，给的是 " + __result + "，改成 " + result);
+				__result = result;
+			}
+		}
+		catch (System.Exception ex)
+		{
+			FileLogger.LogWarning("[事件自选] 别的 Mod 接管了抽取，补上选中的事件失败: " + ex.Message);
+		}
 	}
 }
 
@@ -900,6 +932,22 @@ internal static class EventRules
 		}
 		bool allNever = pool.All(d => Get(d) == Never);
 		return rule == Never && !allNever ? 0 : rate;
+	}
+
+	/// <summary>
+	/// 别的 Mod 接管抽取、已经给出结果时：池里有能触发的「总是」，或者给的正是设了「不出」的事件，才按规则重抽；
+	/// 其他结果（包括 Mod 自己加的事件）不动。
+	/// </summary>
+	public static bool TryReplace(PositionResultData pool, string current, out string result)
+	{
+		result = null;
+		if (Rules.Count == 0)
+		{
+			return false;
+		}
+		string prefix = pool.GetFieldValue<string>("_scriptPrefix") + "_";
+		bool replace = pool.List.Any(d => d != null && (Get(d) == Always ? d.GetRate() > 0 : Get(d) == Never && prefix + d.ResultType == current));
+		return replace && TryPick(pool, out result) && result != current;
 	}
 
 	public static bool TryPick(PositionResultData pool, out string result)
