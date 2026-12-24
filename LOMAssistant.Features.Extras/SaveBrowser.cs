@@ -62,7 +62,30 @@ public class SaveBrowser : MonoBehaviour
 		public string Slot = ""; // 删除、备注用的栏位名（001、auto_1 …）
 		public string Label = ""; // 传奇001
 		public string Caption = ""; // 自动存档的类别、「当前进度」
-		public GameSave Data;
+		public bool Exists; // 有存档
+		public long TimeTick; // 保存时间
+		/// <summary>完整的存档还没读：用到 Data（这一行滚到眼前、详情栏显示它）时才读。</summary>
+		public Func<GameSave> Load;
+		private GameSave _data;
+		public GameSave Data
+		{
+			get
+			{
+				if (Load != null)
+				{
+					Func<GameSave> load = Load;
+					Load = null;
+					_data = load();
+				}
+				return _data;
+			}
+			set
+			{
+				_data = value;
+				Exists = value != null;
+				TimeTick = value?.TimeTick ?? 0L;
+			}
+		}
 		public bool Latest;
 		public bool LastSaved; // 保存时间最新的手动存档
 		public bool Current; // 正在玩的栏位（「继续游戏」读的那个）
@@ -82,7 +105,9 @@ public class SaveBrowser : MonoBehaviour
 	private int _tab; // 读档页：0 手动，1 自动
 	private Button _sortButton; // 读档页手动存档、存档页的排序：按栏位 / 最近在上 / 原版（两页共用一个设置）
 	private readonly List<Button> _tabs = new List<Button>();
-	private readonly List<(Entry Entry, Button Button)> _rows = new List<(Entry, Button)>();
+	private readonly List<(Entry Entry, Button Button, RowView View)> _rows = new List<(Entry, Button, RowView)>();
+	private const float RowSpacing = 6f;
+	private float _nextTop; // 建列表时下一行离列表顶端多远
 	private int _selected;
 	private Entry _shown;
 
@@ -393,7 +418,7 @@ public class SaveBrowser : MonoBehaviour
 		layout.childControlHeight = true;
 		layout.childControlWidth = true;
 		layout.childForceExpandHeight = false;
-		layout.spacing = 6f;
+		layout.spacing = RowSpacing;
 		layout.padding = new RectOffset(0, 18, 0, 10);
 		ContentSizeFitter fitter = _listContent.gameObject.AddComponent<ContentSizeFitter>();
 		fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -546,15 +571,16 @@ public class SaveBrowser : MonoBehaviour
 			{
 				entries = _isLoad ? (_tab == 0 ? ManualEntries(includeEmpty: false) : AutoEntries()) : ManualEntries(includeEmpty: true);
 			}
+			long read = timer.ElapsedMilliseconds;
 			if (!_isLoad || _tab == 0)
 			{
 				// 上次保存：手动存档里保存时间最新的那个（存档文件里带保存时间，重启游戏也还在）
-				string saved = entries.Where(e => e.Data != null && e.Caption != NewGame).OrderByDescending(e => e.Data.TimeTick).FirstOrDefault()?.Slot;
+				string saved = entries.Where(e => e.Exists && e.Caption != NewGame).OrderByDescending(e => e.TimeTick).FirstOrDefault()?.Slot;
 				// 当前进度：游戏自己记的当前栏位（读档、开新游戏时设定，重启游戏也还在，「继续游戏」读的就是它）
 				string current = SaveSystem.Instance.CurrentSlot;
 				foreach (Entry e in entries)
 				{
-					bool real = e.Data != null && e.Caption != NewGame;
+					bool real = e.Exists && e.Caption != NewGame;
 					e.LastSaved = real && !string.IsNullOrEmpty(saved) && e.Slot == saved;
 					e.Current = real && !string.IsNullOrEmpty(current) && e.Slot == current;
 				}
@@ -573,6 +599,7 @@ public class SaveBrowser : MonoBehaviour
 			_rows.Clear();
 			_rowNotes.Clear();
 			_rowChecks.Clear();
+			_nextTop = 0f;
 			_current = this;
 			if (_isLoad && _tab == 1)
 			{
@@ -584,7 +611,7 @@ public class SaveBrowser : MonoBehaviour
 						group = e.Caption;
 						GroupHeader(group);
 					}
-					_rows.Add((e, Row(e)));
+					AddRow(e);
 				}
 			}
 
@@ -592,7 +619,7 @@ public class SaveBrowser : MonoBehaviour
 			{
 				foreach (Entry e in entries)
 				{
-					_rows.Add((e, Row(e)));
+					AddRow(e);
 				}
 			}
 			if (_rows.Count == 0)
@@ -624,9 +651,10 @@ public class SaveBrowser : MonoBehaviour
 			{
 				ScrollTo((RectTransform)_rows[jumpTo].Button.transform);
 			}
+			FillVisible();
 			if (timer.ElapsedMilliseconds >= 50)
 			{
-				FileLogger.Log($"[存档界面] 刷新 {_rows.Count} 条用时 {timer.ElapsedMilliseconds} 毫秒");
+				FileLogger.Log($"[存档界面] 刷新 {_rows.Count} 条用时 {timer.ElapsedMilliseconds} 毫秒（列出存档 {read}，先填 {_rows.Count(r => r.View.Filled)} 条）");
 			}
 		}
 		catch (Exception e)
@@ -645,11 +673,38 @@ public class SaveBrowser : MonoBehaviour
 		{
 			return list;
 		}
-		Entry firstEmpty = list.FirstOrDefault(e => e.Caption != NewGame && e.Data == null);
+		Entry firstEmpty = list.FirstOrDefault(e => e.Caption != NewGame && !e.Exists);
 		bool atTitle = AtTitle;
-		return list.OrderBy(e => e.Caption == NewGame ? (atTitle ? 0 : 3) : e == firstEmpty ? 0 : e.Data != null ? 1 : 2)
-			.ThenByDescending(e => e.Caption != NewGame && e.Data != null ? e.Data.TimeTick : 0L)
+		return list.OrderBy(e => e.Caption == NewGame ? (atTitle ? 0 : 3) : e == firstEmpty ? 0 : e.Exists ? 1 : 2)
+			.ThenByDescending(e => e.Caption != NewGame ? e.TimeTick : 0L)
 			.ToList();
+	}
+
+	// 游戏 1.0.6001.5 起打开存档、读档页时自己只留每个存档的摘要，再要完整的就得重新读一遍文件；旧版没有摘要，返回 null
+	private static readonly System.Reflection.MethodInfo Summary = AccessTools.GetDeclaredMethods(typeof(SaveSystem)).FirstOrDefault(m => m.Name == "GetSaveSlotSummary");
+	private static readonly System.Reflection.FieldInfo SummaryTick = Summary == null ? null : AccessTools.Field(Summary.ReturnType, "TimeTick");
+
+	/// <summary>手动存档的一条：有摘要时只拿保存时间，完整的存档等用到再读；旧版游戏直接读（开面板时已经读过，走缓存）。</summary>
+	private static Entry ManualEntry(string name)
+	{
+		var entry = new Entry { Slot = name, Label = SlotLabel(name) };
+		if (SummaryTick == null)
+		{
+			entry.Data = SaveSystem.Instance.GetSaveData(name);
+		}
+		else if (Summary.Invoke(SaveSystem.Instance, new object[] { name }) is object summary)
+		{
+			entry.Exists = true;
+			entry.TimeTick = (long)SummaryTick.GetValue(summary);
+			entry.Load = () =>
+			{
+				using (SaveDataCache.Scope())
+				{
+					return SaveSystem.Instance.GetSaveData(name);
+				}
+			};
+		}
+		return entry;
 	}
 
 	private List<Entry> ManualEntriesBySlot(bool includeEmpty)
@@ -662,23 +717,27 @@ public class SaveBrowser : MonoBehaviour
 			for (int i = 0; i < slots.Length; i++)
 			{
 				LoadSlotPanel slot = slots[i];
-				string name = SlotName(i + 1);
-				GameSave data = SaveSystem.Instance.GetSaveData(name);
-				if (data == null)
+				Entry entry = ManualEntry(SlotName(i + 1));
+				entry.Primary = () => slot.OnTitleClick();
+				if (!entry.Exists)
 				{
 					// 原来的界面点空栏位就是开新游戏：放一条「开始新游戏」，用第一个空栏位，标题画面放最上面、游戏里放最下面；
 					// 选了「含空栏位」就和原版一样，每个空栏位留在原位，点哪格就在哪格开新游戏
+					entry.Caption = NewGame;
+					entry.Compact = true;
 					if (ConfigManager.SaveListOrder.Value == 2)
 					{
-						list.Add(new Entry { Slot = name, Label = SlotLabel(name), Caption = NewGame, Compact = true, Primary = () => slot.OnTitleClick() });
+						list.Add(entry);
 					}
 					else if (newGame == null)
 					{
-						newGame = new Entry { Slot = name, Label = SlotLabel(name), Caption = NewGame, Compact = true, Primary = () => slot.OnTitleClick() };
+						newGame = entry;
 					}
 					continue;
 				}
-				list.Add(new Entry { Slot = name, Label = SlotLabel(name), Data = data, CanNote = true, CanDelete = true, Primary = () => slot.OnTitleClick() });
+				entry.CanNote = true;
+				entry.CanDelete = true;
+				list.Add(entry);
 			}
 			if (newGame != null)
 			{
@@ -691,13 +750,14 @@ public class SaveBrowser : MonoBehaviour
 			for (int i = 0; i < slots.Length; i++)
 			{
 				SaveSlotPanel slot = slots[i];
-				string name = SlotName(i + 1);
-				GameSave data = SaveSystem.Instance.GetSaveData(name);
-				if (data == null && !includeEmpty)
+				Entry entry = ManualEntry(SlotName(i + 1));
+				if (!entry.Exists && !includeEmpty)
 				{
 					continue;
 				}
-				list.Add(new Entry { Slot = name, Label = SlotLabel(name), Data = data, CanNote = data != null, Primary = () => slot.OnTitleClick() });
+				entry.CanNote = entry.Exists;
+				entry.Primary = () => slot.OnTitleClick();
+				list.Add(entry);
 			}
 		}
 		return list;
@@ -809,6 +869,7 @@ public class SaveBrowser : MonoBehaviour
 	{
 		RectTransform rt = NewRect("Group", _listContent);
 		rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+		_nextTop += 46f + RowSpacing;
 		// 删除确认后游戏要在这一层找按钮，标题也挂一个不能点的按钮
 		Button b = rt.gameObject.AddComponent<Button>();
 		b.interactable = false;
@@ -825,9 +886,15 @@ public class SaveBrowser : MonoBehaviour
 		line.gameObject.AddComponent<Image>().color = LineColor;
 	}
 
-	private Button Row(Entry e)
+	private static float RowHeight(Entry e) => e.Compact ? 76f : 118f;
+
+	/// <summary>
+	/// 先只放一行空壳（占好高度、能选中能点），头像、文字、小按钮等滚到眼前再填（FillVisible）：
+	/// 存档多时一次全填要卡好几百毫秒，还要把每个存档完整读一遍。
+	/// </summary>
+	private void AddRow(Entry e)
 	{
-		float height = e.Compact ? 76f : 118f;
+		float height = RowHeight(e);
 		RectTransform rt = NewRect("Row", _listContent);
 		rt.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
 		Image back = rt.gameObject.AddComponent<Image>();
@@ -863,8 +930,66 @@ public class SaveBrowser : MonoBehaviour
 		accentImage.color = Gold;
 		accentImage.enabled = false;
 		RowView view = rt.gameObject.AddComponent<RowView>();
-		view.Init(this, e, back, accentImage);
+		view.Init(this, e, back, accentImage, _nextTop);
+		_nextTop += height + RowSpacing;
+		_rows.Add((e, button, view));
+	}
 
+	/// <summary>
+	/// 看得见的行马上填好；上下各一屏以内的每帧填一行，滚过去时已经在了。
+	/// </summary>
+	private void FillVisible()
+	{
+		if (_scroll == null || _rows.Count == 0)
+		{
+			return;
+		}
+		float view = _scroll.viewport.rect.height, top = _listContent.anchoredPosition.y;
+		int near = -1;
+		float nearest = view;
+		for (int i = 0; i < _rows.Count; i++)
+		{
+			RowView row = _rows[i].View;
+			if (row.Filled)
+			{
+				continue;
+			}
+			float away = Mathf.Max(row.Top - (top + view), top - (row.Top + RowHeight(_rows[i].Entry)));
+			if (away <= 0f)
+			{
+				Fill(i);
+			}
+			else if (away < nearest)
+			{
+				nearest = away;
+				near = i;
+			}
+		}
+		if (near >= 0)
+		{
+			Fill(near);
+		}
+	}
+
+	private void Fill(int index)
+	{
+		var (e, button, view) = _rows[index];
+		view.Filled = true;
+		try
+		{
+			FillRow((RectTransform)button.transform, e);
+			RowNavigation(index);
+			Localize(button.transform);
+		}
+		catch (Exception ex)
+		{
+			FileLogger.LogWarning("[存档界面] 显示 " + e.Slot + " 失败: " + ex.Message);
+		}
+	}
+
+	private void FillRow(RectTransform rt, Entry e)
+	{
+		float height = RowHeight(e);
 		float avatar = e.Compact ? 52f : 74f;
 		AddAvatar(rt, e.Data, 14f, (height - avatar) / 2f - 2f, avatar);
 		float x = 26f + avatar + 14f;
@@ -947,9 +1072,7 @@ public class SaveBrowser : MonoBehaviour
 			Button delete = TextButton(rt, "删除");
 			AnchorRight((RectTransform)delete.transform, right, e.Compact ? 20f : 44f, 60f, 36f);
 			delete.onClick.AddListener(() => Delete(e));
-			right += 64f;
 		}
-		return button;
 	}
 
 	private void AddAvatar(RectTransform parent, GameSave data, float x, float y, float size)
@@ -994,10 +1117,17 @@ public class SaveBrowser : MonoBehaviour
 
 		public string Slot => _entry.CanDelete ? _entry.Slot : "";
 
-		public bool IsEmpty => _entry.Data == null || !_entry.CanDelete;
+		public bool IsEmpty => !_entry.Exists || !_entry.CanDelete;
 
-		public void Init(SaveBrowser owner, Entry entry, Image back, Image accent)
+		/// <summary>这一行离列表顶端多远。</summary>
+		public float Top { get; private set; }
+
+		/// <summary>头像、文字、小按钮已经填好。</summary>
+		public bool Filled;
+
+		public void Init(SaveBrowser owner, Entry entry, Image back, Image accent, float top)
 		{
+			Top = top;
 			_owner = owner;
 			_entry = entry;
 			_back = back;
@@ -1173,11 +1303,11 @@ public class SaveBrowser : MonoBehaviour
 	}
 
 	/// <summary>列表里能删的栏位（有存档的）。</summary>
-	private List<string> Deletable() => _rows.Where(r => r.Entry.CanDelete && r.Entry.Data != null).Select(r => r.Entry.Slot).Distinct().ToList();
+	private List<string> Deletable() => _rows.Where(r => r.Entry.CanDelete && r.Entry.Exists).Select(r => r.Entry.Slot).Distinct().ToList();
 
 	private void Pick(Entry e)
 	{
-		if (!e.CanDelete || e.Data == null)
+		if (!e.CanDelete || !e.Exists)
 		{
 			return;
 		}
@@ -1275,7 +1405,7 @@ public class SaveBrowser : MonoBehaviour
 
 	private void Delete(Entry e)
 	{
-		if (e == null || !e.CanDelete || e.Data == null || !_isLoad)
+		if (e == null || !e.CanDelete || !e.Exists || !_isLoad)
 		{
 			return;
 		}
@@ -1294,7 +1424,7 @@ public class SaveBrowser : MonoBehaviour
 	{
 		_noteEditedAt = Time.unscaledTime;
 		Entry e = _shown;
-		if (e == null || !e.CanNote || e.Data == null)
+		if (e == null || !e.CanNote || !e.Exists)
 		{
 			return;
 		}
@@ -1358,6 +1488,7 @@ public class SaveBrowser : MonoBehaviour
 		{
 			Reselect();
 		}
+		FillVisible();
 		if (_confirmUntil > 0f && Time.unscaledTime >= _confirmUntil)
 		{
 			_confirmUntil = 0f;
@@ -1398,21 +1529,7 @@ public class SaveBrowser : MonoBehaviour
 	{
 		for (int i = 0; i < _rows.Count; i++)
 		{
-			Button row = _rows[i].Button;
-			var nav = new Navigation { mode = Navigation.Mode.Explicit };
-			nav.selectOnUp = i > 0 ? _rows[i - 1].Button : (_tabs.Count > 0 ? _tabs[_tab] : null);
-			nav.selectOnDown = i < _rows.Count - 1 ? _rows[i + 1].Button : null;
-			Button[] small = row.GetComponentsInChildren<Button>().Where(b => b != row).ToArray();
-			nav.selectOnRight = small.Length > 0 ? small[small.Length - 1] : _primaryButton;
-			row.navigation = nav;
-			// 小按钮：从右往左排的，左右在它们之间走，最右边再往右到详情栏
-			for (int j = 0; j < small.Length; j++)
-			{
-				var n = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nav.selectOnUp, selectOnDown = nav.selectOnDown };
-				n.selectOnLeft = j < small.Length - 1 ? small[j + 1] : row;
-				n.selectOnRight = j > 0 ? small[j - 1] : _primaryButton;
-				small[j].navigation = n;
-			}
+			RowNavigation(i);
 		}
 		Button first = _rows.Count > 0 ? _rows[0].Button : null;
 		foreach (Button tab in _tabs)
@@ -1435,6 +1552,26 @@ public class SaveBrowser : MonoBehaviour
 		var noteNav = _noteBox.navigation;
 		noteNav.selectOnDown = _primaryButton;
 		_noteBox.navigation = noteNav;
+	}
+
+	// 一行的上下左右；小按钮是填内容时才有的，填完再设一次
+	private void RowNavigation(int i)
+	{
+		Button row = _rows[i].Button;
+		var nav = new Navigation { mode = Navigation.Mode.Explicit };
+		nav.selectOnUp = i > 0 ? _rows[i - 1].Button : (_tabs.Count > 0 ? _tabs[_tab] : null);
+		nav.selectOnDown = i < _rows.Count - 1 ? _rows[i + 1].Button : null;
+		Button[] small = row.GetComponentsInChildren<Button>().Where(b => b != row).ToArray();
+		nav.selectOnRight = small.Length > 0 ? small[small.Length - 1] : _primaryButton;
+		row.navigation = nav;
+		// 小按钮：从右往左排的，左右在它们之间走，最右边再往右到详情栏
+		for (int j = 0; j < small.Length; j++)
+		{
+			var n = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nav.selectOnUp, selectOnDown = nav.selectOnDown };
+			n.selectOnLeft = j < small.Length - 1 ? small[j + 1] : row;
+			n.selectOnRight = j > 0 ? small[j - 1] : _primaryButton;
+			small[j].navigation = n;
+		}
 	}
 
 	private void ScrollTo(RectTransform row)
