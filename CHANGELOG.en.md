@@ -2,6 +2,12 @@
 
 Changes in each version, newest first. Versions before 2.7.0 are only in Chinese; see CHANGELOG.md.
 
+## 3.10.1 (2026-12-24)
+
+- **Pick random events**: when a story mod takes over a location's random draw, the event you pick and your **Always** / **Never** settings now take effect. Events the story mod adds itself are not listed in the picker; they can still come up when you choose **Random**.
+- **Save and load screens**: open and refresh faster, more so the more saves you have.
+- **Auto save**: Story overview now uses the auto save's own data when it records a scene, instead of generating it a second time.
+
 ## 3.10.0 (2026-12-22)
 
 - **Story map**: the right column has a new "Dialogue" view with the full text of the selected scene, split by option and condition, with unread lines marked. Click a row in a box to see only that branch. Stories you haven't played are shown too.
